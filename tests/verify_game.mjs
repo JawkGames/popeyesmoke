@@ -21,6 +21,7 @@ import {
   spawnBossesForStage,
   spawnEnemy,
 } from "../src/entities.js";
+import { GameEngine } from "../src/engine.js";
 import { buildStageContent, STAGE_DEFS } from "../src/stages.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -144,4 +145,65 @@ player.stageBoots = 2;
 const fastStats = computePlayerStats(player, camp);
 assert.ok(fastStats.moveSpeed > baseStats.moveSpeed, "Upgrades & stage boots must boost speed");
 
-console.log(`ALL CHECKS PASSED: ${frames.length} single-page sprites (${pngW}x${pngH}), 6 stages, 5 weapons, 6 bosses, Gun.Smoke mechanics verified.`);
+// 5. Regression test: lethal bullet hit & bomb hit clearing enemyBullets/bombs mid-loop must NOT throw/freeze
+const noop = () => {};
+const mockCanvas = { width: 480, height: 640, getContext: () => ({ imageSmoothingEnabled: false }) };
+const mockAtlas = { ready: false, frames: atlas.frames, getFrame: (k) => atlas.frames[k] };
+const mockInput = {
+  consumePress: () => false,
+  endFrame: noop,
+  getMoveVector: () => ({ x: 0, y: 0 }),
+  getFireLanes: () => ({ left: false, up: false, right: false, angles: [] }),
+  mouseFire: { rightJustDown: false },
+};
+const mockAudio = { unlock: noop, playSfx: noop, startBgm: noop, stopBgm: noop, toggleMute: () => false, muted: false };
+const mockUi = { syncAll: noop, syncHud: noop, showSkillUnlock: noop };
+
+const engine = new GameEngine({
+  canvas: mockCanvas,
+  atlas: mockAtlas,
+  input: mockInput,
+  audio: mockAudio,
+  ui: mockUi,
+});
+engine.prepareStage(1, false);
+engine.player.hp = 1;
+engine.player.invulnTimer = 0;
+engine.campaign.lives = 3;
+engine.enemyBullets = [
+  { x: 100, y: engine.player.y - 120, vx: 0, vy: 120, radius: 5, life: 3, dead: false },
+  { x: 140, y: engine.player.y - 120, vx: 0, vy: 120, radius: 5, life: 3, dead: false },
+  { x: engine.player.x, y: engine.player.y, vx: 0, vy: 120, radius: 5, life: 3, dead: false },
+];
+engine._updateEnemyProjectiles(0.016);
+assert.equal(engine.campaign.lives, 2, "Player should lose 1 life on lethal bullet hit");
+assert.equal(engine.player.hp, engine.player.maxHp, "Player HP should refill on respawn");
+assert.equal(engine.enemyBullets.length, 0, "Enemy bullets must clear cleanly on respawn");
+assert.equal(engine.state, "PLAYING", "Game must remain PLAYING with lives left");
+
+// Lethal bomb detonation mid-loop with remaining bombs
+engine.player.hp = 1;
+engine.player.invulnTimer = 0;
+engine.campaign.lives = 2;
+engine.bombs = [
+  { startX: 100, startY: 100, targetX: 100, targetY: 100, timer: 0.2, duration: 1.0, radius: 34 },
+  { startX: engine.player.x, startY: engine.player.y, targetX: engine.player.x, targetY: engine.player.y, timer: 1.0, duration: 1.0, radius: 34 },
+];
+engine._updateEnemyProjectiles(0.016);
+assert.equal(engine.campaign.lives, 1, "Player should lose 1 life on lethal bomb blast");
+assert.equal(engine.bombs.length, 0, "Bombs must clear cleanly on respawn");
+assert.equal(engine.state, "PLAYING");
+
+// Final life lethal bullet transitions cleanly to GAMEOVER during full update()
+engine.particles.hitStop = 0;
+engine.player.hp = 1;
+engine.player.invulnTimer = 0;
+engine.campaign.lives = 1;
+engine.enemyBullets = [
+  { x: 120, y: engine.player.y - 120, vx: 0, vy: 120, radius: 5, life: 3, dead: false },
+  { x: engine.player.x, y: engine.player.y, vx: 0, vy: 120, radius: 5, life: 3, dead: false },
+];
+engine.update(0.016);
+assert.equal(engine.state, "GAMEOVER", "Final life bullet hit should transition cleanly to GAMEOVER");
+
+console.log(`ALL CHECKS PASSED: ${frames.length} single-page sprites (${pngW}x${pngH}), 6 stages, 5 weapons, 6 bosses, Gun.Smoke mechanics & bullet-hit respawn verified.`);

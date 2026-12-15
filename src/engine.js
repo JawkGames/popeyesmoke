@@ -30,7 +30,7 @@ export class GameEngine {
     this.audio = audio;
     this.ui = ui;
 
-    this.lang = localStorage.getItem(STORAGE_KEYS.LANG) || "tr";
+    this.lang = (typeof localStorage !== "undefined" ? localStorage.getItem(STORAGE_KEYS.LANG) : null) || "tr";
     this.state = "TITLE"; // TITLE, WANTED, PLAYING, BOSS_INTRO, BOSS_FIGHT, SKILL_UNLOCK, SHOP, PAUSED, GAMEOVER, VICTORY
     this.prevStateBeforePause = "PLAYING";
     this.campaign = createInitialCampaignState("normal");
@@ -52,7 +52,8 @@ export class GameEngine {
     this.stageClearTimer = 0;
     this.oliveRescued = false;
     this.highScores = this._loadHighScores();
-    this.ngPlusUnlocked = localStorage.getItem(STORAGE_KEYS.NG_PLUS) === "1";
+    this.ngPlusUnlocked =
+      typeof localStorage !== "undefined" && localStorage.getItem(STORAGE_KEYS.NG_PLUS) === "1";
 
     this._lastTime = 0;
     this._rafId = null;
@@ -60,7 +61,7 @@ export class GameEngine {
 
   _loadHighScores() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEYS.HIGH_SCORES);
+      const raw = typeof localStorage !== "undefined" ? localStorage.getItem(STORAGE_KEYS.HIGH_SCORES) : null;
       return raw ? JSON.parse(raw) : [];
     } catch {
       return [];
@@ -114,11 +115,16 @@ export class GameEngine {
     if (!this.stageContent) this.initTitleBackdrop();
     this._lastTime = performance.now();
     const loop = (now) => {
-      const dt = Math.min(0.05, Math.max(0.001, (now - this._lastTime) / 1000));
-      this._lastTime = now;
-      this.update(dt);
-      this.render();
       this._rafId = requestAnimationFrame(loop);
+      const rawDt = (now - this._lastTime) / 1000;
+      const dt = Number.isFinite(rawDt) ? Math.min(0.05, Math.max(0.001, rawDt)) : 0.016;
+      this._lastTime = now;
+      try {
+        this.update(dt);
+        this.render();
+      } catch (err) {
+        console.error("Game loop error:", err);
+      }
     };
     this._rafId = requestAnimationFrame(loop);
   }
@@ -215,6 +221,7 @@ export class GameEngine {
   }
 
   update(dt) {
+    if (!Number.isFinite(dt)) dt = 0.016;
     this.globalTime += dt;
 
     // Global hotkeys
@@ -273,12 +280,17 @@ export class GameEngine {
       return;
     }
 
+    const isActiveState = () => this.state === "PLAYING" || this.state === "BOSS_FIGHT";
+
     this._updatePlayer(dt);
+    if (!isActiveState()) { this.input.endFrame(); return; }
     this._updateScrollAndSpawns(dt);
     this._updatePlayerBullets(dt);
     this._updateEnemies(dt);
     this._updateBosses(dt);
+    if (!isActiveState()) { this.input.endFrame(); return; }
     this._updateEnemyProjectiles(dt);
+    if (!isActiveState()) { this.input.endFrame(); return; }
     this._updatePickups(dt);
     this._updateBroadsideStrikes(dt);
     this.particles.update(dt);
@@ -465,6 +477,11 @@ export class GameEngine {
     }
     // Keep inside viewport vertically even if auto-scrolled
     p.y = Math.max(minWorldY, Math.min(maxWorldY, p.y));
+    if (!this._isWalkable(p.x, p.y)) {
+      const shore = this.stageContent.def.getShore(p.y);
+      const centerX = (shore.leftWaterEnd + shore.rightWaterStart) * 0.5;
+      p.x += Math.sign(centerX - p.x || 1) * Math.min(4, Math.abs(centerX - p.x));
+    }
 
     // Pipe smoke ambiance
     p.pipeTimer -= dt;
@@ -589,7 +606,8 @@ export class GameEngine {
       if (this.campaign.lives > 0) {
         p.hp = p.maxHp;
         p.invulnTimer = 2.4;
-        this.enemyBullets = [];
+        this.enemyBullets.length = 0;
+        this.bombs.length = 0;
         this.particles.spawnExplosion(p.x, p.y, 1.2);
       } else {
         this.state = "GAMEOVER";
@@ -1154,6 +1172,7 @@ export class GameEngine {
     // Bullets
     for (let i = this.enemyBullets.length - 1; i >= 0; i--) {
       const eb = this.enemyBullets[i];
+      if (!eb) continue;
       if (eb.dead) {
         this.enemyBullets.splice(i, 1);
         continue;
@@ -1188,6 +1207,12 @@ export class GameEngine {
           this.particles.spawnSplash(eb.x, eb.y, 4, "#8df572");
         } else {
           this.damagePlayer(1);
+          if (
+            this.enemyBullets.length === 0 ||
+            (this.state !== "PLAYING" && this.state !== "BOSS_FIGHT")
+          ) {
+            break;
+          }
         }
       }
     }
@@ -1195,14 +1220,21 @@ export class GameEngine {
     // Arcing Powder Bombs
     for (let i = this.bombs.length - 1; i >= 0; i--) {
       const bm = this.bombs[i];
+      if (!bm) continue;
       bm.timer += dt;
       if (bm.timer >= bm.duration) {
         this.audio.playSfx("explosion");
         this.particles.spawnExplosion(bm.targetX, bm.targetY, 1.25);
+        this.bombs.splice(i, 1);
         if (Math.hypot(p.x - bm.targetX, p.y - bm.targetY) <= bm.radius) {
           this.damagePlayer(1);
+          if (
+            this.bombs.length === 0 ||
+            (this.state !== "PLAYING" && this.state !== "BOSS_FIGHT")
+          ) {
+            break;
+          }
         }
-        this.bombs.splice(i, 1);
       }
     }
   }
