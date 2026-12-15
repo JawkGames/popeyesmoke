@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>POPEYE.SMOKE — Korsan Kıyısı | Denizci Arcade Oyunu</title>
+  <meta name="description" content="Popeye karakterleri, tek sayfa çoklu sprite karakter atlası, 6 denizci bölümü ve Gun.Smoke esintili üç yönlü atış mekaniği ile tam arcade macera!" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><circle cx='32' cy='32' r='30' fill='%23123142' stroke='%23d2a24c' stroke-width='4'/><text x='32' y='44' font-size='36' text-anchor='middle' fill='%23f0cb78'>⚓</text></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Cinzel:wght@600;700;800&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles/main.css" />
+</head>
+<body>
+  <div id="app-shell">
+    <!-- Top Maritime Brass Header -->
+    <header class="topbar">
+      <div class="topbar-brand">
+        <span class="anchor-emblem" aria-hidden="true">⚓</span>
+        <div>
+          <h1 class="brand-title" id="ui-game-title">POPEYE.SMOKE</h1>
+          <p class="brand-sub" id="ui-game-sub">Korsan Kıyısı • Tatlı Liman Destanı</p>
+        </div>
+      </div>
+
+      <div class="topbar-stats">
+        <div class="stat-pill">
+          <span class="stat-label" id="lbl-stage">Bölüm</span>
+          <strong id="hud-stage">1 / 6</strong>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label" id="lbl-score">Skor</span>
+          <strong id="hud-score">0</strong>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label" id="lbl-highscore">Rekor</span>
+          <strong id="hud-highscore">0</strong>
+        </div>
+        <div class="stat-pill stat-pill-gold">
+          <span class="stat-label" id="lbl-gold">Dublon</span>
+          <strong id="hud-gold">120</strong>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btn-atlas-top" class="btn-brass btn-sm" type="button">Karakter Atlası</button>
+        <button id="btn-lang" class="btn-brass btn-sm" type="button">TR / EN</button>
+        <button id="btn-mute" class="btn-brass btn-sm" type="button" title="Mute / Unmute">♪ ON</button>
+        <button id="btn-pause" class="btn-brass btn-sm" type="button" title="Pause">II</button>
+      </div>
+    </header>
+
+    <!-- Main 3-Column Arcade Stage -->
+    <main class="stage-layout">
+      <!-- Left Console: Hero Status & Gun.Smoke 3-Lane Telemetry -->
+      <aside class="console-panel console-left">
+        <div class="panel-card">
+          <div class="hero-header">
+            <canvas id="hud-portrait" width="64" height="64" class="pixel-canvas portrait-box"></canvas>
+            <div class="hero-vitals">
+              <div class="lives-row">
+                <span id="lbl-lives">Can</span>: <strong id="hud-lives">×3</strong>
+              </div>
+              <div class="hearts-row" id="hud-hearts" aria-label="Can Kalpleri"></div>
+              <div class="skiff-row hidden" id="hud-skiff-wrap">
+                <span class="micro-label" id="lbl-skiff">S.S. Ispanak Zırhı</span>
+                <div class="skiff-pips" id="hud-skiff-pips"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="meter-block">
+            <div class="meter-head">
+              <span id="lbl-spinach">Ispanak Öfkesi</span>
+              <strong id="hud-spinach-pct">35%</strong>
+            </div>
+            <div class="meter-track">
+              <div class="meter-fill meter-spinach" id="hud-spinach-bar" style="width: 35%"></div>
+            </div>
+            <div class="meter-hint" id="hud-spinach-hint">[Space]</div>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <h2 class="panel-title" id="lbl-stats-head">Gemi Özellikleri</h2>
+          <div class="pip-row">
+            <span id="lbl-speed">Hız</span>
+            <div class="pips" id="pips-speed"></div>
+          </div>
+          <div class="pip-row">
+            <span id="lbl-firerate">Atış Hızı</span>
+            <div class="pips" id="pips-firerate"></div>
+          </div>
+          <div class="pip-row">
+            <span id="lbl-range">Menzil</span>
+            <div class="pips" id="pips-range"></div>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <h2 class="panel-title" id="lbl-firelanes">3 Yönlü Atış</h2>
+          <div class="lanes-grid">
+            <div class="lane-indicator" id="lane-left">
+              <span class="lane-arrow">↖</span>
+              <span class="lane-key" id="txt-lane-left">Sol (J/Z)</span>
+            </div>
+            <div class="lane-indicator" id="lane-up">
+              <span class="lane-arrow">↑</span>
+              <span class="lane-key" id="txt-lane-up">Düz (K/X)</span>
+            </div>
+            <div class="lane-indicator" id="lane-right">
+              <span class="lane-arrow">↗</span>
+              <span class="lane-key" id="txt-lane-right">Sağ (L/C)</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Center: 480x640 Crisp Coastal Canvas + Overlays -->
+      <section class="viewport-frame">
+        <div class="canvas-bezel">
+          <canvas id="game-canvas" width="480" height="640" class="pixel-canvas"></canvas>
+
+          <!-- Boss Intro Banner inside Viewport -->
+          <div id="boss-intro-banner" class="viewport-banner hidden">
+            <div class="banner-sub" id="boss-intro-sub">PATRON BÖLGESİ</div>
+            <div class="banner-title" id="boss-intro-name">Tek Göz Barnacle Bill</div>
+            <p class="banner-quote" id="boss-intro-taunt"></p>
+            <p class="banner-reply" id="boss-intro-reply"></p>
+          </div>
+
+          <!-- Title Overlay -->
+          <div id="modal-title" class="overlay-backdrop">
+            <div class="parchment-card title-card">
+              <div class="wax-seal">⚓</div>
+              <canvas id="title-hero-preview" width="80" height="80" class="pixel-canvas title-sprite"></canvas>
+              <h2 class="parchment-heading">POPEYE.SMOKE</h2>
+              <p class="parchment-tagline" id="title-tagline"></p>
+              <p class="parchment-desc" id="title-desc"></p>
+
+              <div class="diff-selector">
+                <span class="diff-label" id="lbl-difficulty">Zorluk Seçimi</span>
+                <div class="diff-pills" id="diff-pills">
+                  <button type="button" class="diff-btn active" data-diff="normal" id="btn-diff-normal"></button>
+                  <button type="button" class="diff-btn" data-diff="hard" id="btn-diff-hard"></button>
+                  <button type="button" class="diff-btn" data-diff="nightmare" id="btn-diff-nightmare"></button>
+                </div>
+              </div>
+
+              <div class="modal-btn-stack">
+                <button id="btn-start-game" class="btn-primary-crimson" type="button"></button>
+                <div class="modal-btn-grid">
+                  <button id="btn-open-story" class="btn-parchment" type="button"></button>
+                  <button id="btn-open-atlas" class="btn-parchment" type="button"></button>
+                  <button id="btn-open-guide" class="btn-parchment" type="button"></button>
+                  <button id="btn-open-scores" class="btn-parchment" type="button"></button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Wanted Poster Pre-Stage Overlay -->
+          <div id="modal-wanted" class="overlay-backdrop hidden">
+            <div class="parchment-card wanted-card">
+              <div class="wanted-ribbon" id="wanted-header">ARANİYOR</div>
+              <div class="wanted-stage-name" id="wanted-stage-name"></div>
+              <div class="wanted-poster-box">
+                <canvas id="wanted-boss-preview" width="96" height="96" class="pixel-canvas"></canvas>
+                <div class="wanted-info">
+                  <h3 id="wanted-boss-name"></h3>
+                  <div class="wanted-bounty">
+                    <span id="lbl-wanted-bounty"></span> <strong id="wanted-bounty-val"></strong>
+                  </div>
+                  <div class="wanted-terrain">
+                    <span id="lbl-wanted-terrain"></span> <span id="wanted-terrain-val"></span>
+                  </div>
+                </div>
+              </div>
+              <p class="wanted-quote" id="wanted-boss-taunt"></p>
+              <p class="wanted-tip" id="wanted-tip"></p>
+              <button id="btn-launch-stage" class="btn-primary-crimson" type="button"></button>
+            </div>
+          </div>
+
+          <!-- Skill Unlock Overlay -->
+          <div id="modal-skill" class="overlay-backdrop hidden">
+            <div class="parchment-card skill-card">
+              <div class="wanted-ribbon" id="skill-unlock-badge"></div>
+              <canvas id="skill-unlock-icon" width="72" height="72" class="pixel-canvas"></canvas>
+              <h3 id="skill-unlock-name"></h3>
+              <div class="skill-key-badge" id="skill-unlock-key"></div>
+              <p id="skill-unlock-desc"></p>
+              <button id="btn-skill-continue" class="btn-primary-crimson" type="button"></button>
+            </div>
+          </div>
+
+          <!-- Pause Overlay -->
+          <div id="modal-pause" class="overlay-backdrop hidden">
+            <div class="parchment-card compact-card">
+              <h2 class="parchment-heading" id="pause-title"></h2>
+              <div class="modal-btn-stack">
+                <button id="btn-resume" class="btn-primary-crimson" type="button"></button>
+                <button id="btn-pause-atlas" class="btn-parchment" type="button"></button>
+                <button id="btn-pause-restart" class="btn-parchment" type="button"></button>
+                <button id="btn-pause-quit" class="btn-parchment" type="button"></button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Game Over Overlay -->
+          <div id="modal-gameover" class="overlay-backdrop hidden">
+            <div class="parchment-card compact-card">
+              <h2 class="parchment-heading crimson-text" id="gameover-title"></h2>
+              <p class="parchment-desc" id="gameover-sub"></p>
+              <div class="result-summary" id="gameover-summary"></div>
+              <div class="modal-btn-stack">
+                <button id="btn-retry-stage" class="btn-primary-crimson" type="button"></button>
+                <button id="btn-restart-all" class="btn-parchment" type="button"></button>
+                <button id="btn-gameover-menu" class="btn-parchment" type="button"></button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Victory Epilogue Overlay -->
+          <div id="modal-victory" class="overlay-backdrop hidden">
+            <div class="parchment-card victory-card">
+              <div class="victory-sprites">
+                <canvas id="victory-popeye-canvas" width="72" height="72" class="pixel-canvas"></canvas>
+                <canvas id="victory-olive-canvas" width="72" height="72" class="pixel-canvas"></canvas>
+              </div>
+              <h2 class="parchment-heading" id="victory-title"></h2>
+              <p class="parchment-desc" id="victory-sub"></p>
+              <div class="ngplus-banner hidden" id="victory-ngplus"></div>
+              <div class="result-summary" id="victory-summary"></div>
+              <div class="modal-btn-stack">
+                <button id="btn-victory-again" class="btn-primary-crimson" type="button"></button>
+                <button id="btn-victory-menu" class="btn-parchment" type="button"></button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mobile / Touch On-Screen Arcade Controls -->
+        <div class="touch-bar" id="touch-bar">
+          <div class="touch-dpad">
+            <button type="button" class="touch-btn" data-move="0,-1">▲</button>
+            <div class="touch-dpad-mid">
+              <button type="button" class="touch-btn" data-move="-1,0">◀</button>
+              <button type="button" class="touch-btn" data-move="1,0">▶</button>
+            </div>
+            <button type="button" class="touch-btn" data-move="0,1">▼</button>
+          </div>
+          <div class="touch-actions">
+            <div class="touch-fire-row">
+              <button type="button" class="touch-btn touch-fire" data-fire="left">↖ J</button>
+              <button type="button" class="touch-btn touch-fire" data-fire="up">↑ K</button>
+              <button type="button" class="touch-btn touch-fire" data-fire="right">↗ L</button>
+            </div>
+            <div class="touch-skill-row">
+              <button type="button" class="touch-btn touch-spinach" data-key="Space">🥬</button>
+              <button type="button" class="touch-btn" data-key="ShiftLeft">⚓</button>
+              <button type="button" class="touch-btn" data-key="KeyF">💨</button>
+              <button type="button" class="touch-btn" data-key="KeyG">💣</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Console: Weapons, Skills & Coastal Progress -->
+      <aside class="console-panel console-right">
+        <div class="panel-card">
+          <div class="voyage-head">
+            <span id="lbl-voyage">Kıyı İlerlemesi</span>
+            <strong id="hud-voyage-pct">0%</strong>
+          </div>
+          <div class="meter-track">
+            <div class="meter-fill meter-voyage" id="hud-voyage-bar" style="width: 0%"></div>
+          </div>
+          <div class="badges-row">
+            <span class="badge-combo" id="hud-combo">x1.0</span>
+            <span class="badge-wanted hidden" id="hud-wanted-badge">ARANAN ×2</span>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <h2 class="panel-title" id="lbl-weapons-head">Silah Cephaneliği</h2>
+          <div class="weapon-list" id="hud-weapon-list"></div>
+        </div>
+
+        <div class="panel-card">
+          <h2 class="panel-title" id="lbl-skills-head">Özel Yetenekler</h2>
+          <div class="skill-list" id="hud-skill-list"></div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Full-Screen Modals (Story, Shop, Sprite Atlas, Guide, High Scores) -->
+    <div id="modal-story" class="full-modal hidden">
+      <div class="parchment-card wide-card">
+        <div class="modal-head-row">
+          <h2 class="parchment-heading" id="story-heading"></h2>
+          <button type="button" class="btn-close-x" data-close="modal-story">✕</button>
+        </div>
+        <div class="story-chapters" id="story-chapters"></div>
+        <div class="modal-footer-actions">
+          <button type="button" class="btn-parchment" data-close="modal-story" id="btn-story-close"></button>
+          <button type="button" class="btn-primary-crimson" id="btn-story-start"></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="modal-shop" class="full-modal hidden">
+      <div class="parchment-card wide-card shop-card">
+        <div class="shop-header">
+          <canvas id="shop-wimpy-canvas" width="64" height="64" class="pixel-canvas"></canvas>
+          <div class="shop-title-wrap">
+            <h2 class="parchment-heading" id="shop-title"></h2>
+            <p class="shop-quote" id="shop-quote"></p>
+          </div>
+          <div class="shop-gold-box">
+            <span id="lbl-shop-gold"></span>
+            <strong id="shop-gold-val">0</strong>
+          </div>
+        </div>
+
+        <div class="shop-columns">
+          <div class="shop-col">
+            <h3 id="shop-upgrades-tab"></h3>
+            <div id="shop-upgrades-list" class="shop-grid"></div>
+          </div>
+          <div class="shop-col">
+            <h3 id="shop-arsenal-tab"></h3>
+            <div id="shop-arsenal-list" class="shop-grid"></div>
+          </div>
+        </div>
+
+        <div class="modal-footer-actions">
+          <button type="button" class="btn-primary-crimson" id="btn-shop-next"></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="modal-atlas" class="full-modal hidden">
+      <div class="parchment-card atlas-card">
+        <div class="modal-head-row">
+          <div>
+            <h2 class="parchment-heading" id="atlas-title"></h2>
+            <p class="atlas-sub" id="atlas-subtitle"></p>
+          </div>
+          <button type="button" class="btn-close-x" data-close="modal-atlas">✕</button>
+        </div>
+
+        <div class="atlas-toolbar">
+          <div class="atlas-tabs" id="atlas-tabs"></div>
+          <div class="atlas-controls">
+            <label class="atlas-check">
+              <input type="checkbox" id="atlas-grid-toggle" checked />
+              <span id="lbl-atlas-grid">Izgara Göster</span>
+            </label>
+            <span id="lbl-atlas-zoom">Yakınlaştır:</span>
+            <button type="button" class="btn-sm btn-parchment atlas-zoom-btn active" data-zoom="1">1×</button>
+            <button type="button" class="btn-sm btn-parchment atlas-zoom-btn" data-zoom="1.5">1.5×</button>
+            <button type="button" class="btn-sm btn-parchment atlas-zoom-btn" data-zoom="2">2×</button>
+          </div>
+        </div>
+
+        <div class="atlas-body">
+          <div class="atlas-roster-col">
+            <div class="atlas-roster-list" id="atlas-roster-list"></div>
+            <div class="atlas-inspector" id="atlas-inspector">
+              <canvas id="atlas-preview-canvas" width="96" height="96" class="pixel-canvas atlas-preview-box"></canvas>
+              <div class="atlas-inspector-meta">
+                <h3 id="atlas-sel-name">Popeye</h3>
+                <div class="atlas-sel-role" id="atlas-sel-role"></div>
+                <div class="atlas-sel-hp" id="atlas-sel-hp"></div>
+                <p id="atlas-sel-lore"></p>
+              </div>
+            </div>
+          </div>
+
+          <div class="atlas-sheet-viewport" id="atlas-sheet-viewport">
+            <canvas id="atlas-sheet-canvas" width="640" height="512" class="pixel-canvas"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="modal-guide" class="full-modal hidden">
+      <div class="parchment-card wide-card">
+        <div class="modal-head-row">
+          <h2 class="parchment-heading" id="guide-title"></h2>
+          <button type="button" class="btn-close-x" data-close="modal-guide">✕</button>
+        </div>
+        <div class="guide-table" id="guide-table"></div>
+        <h3 class="guide-tips-head" id="guide-tips-title"></h3>
+        <ul class="guide-tips-list" id="guide-tips-list"></ul>
+        <div class="modal-footer-actions">
+          <button type="button" class="btn-primary-crimson" data-close="modal-guide" id="btn-guide-close"></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="modal-scores" class="full-modal hidden">
+      <div class="parchment-card compact-wide-card">
+        <div class="modal-head-row">
+          <h2 class="parchment-heading" id="scores-title"></h2>
+          <button type="button" class="btn-close-x" data-close="modal-scores">✕</button>
+        </div>
+        <div id="scores-content"></div>
+        <div class="modal-footer-actions">
+          <button type="button" class="btn-primary-crimson" data-close="modal-scores" id="btn-scores-close"></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
