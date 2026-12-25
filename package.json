@@ -1,20 +1,19 @@
 {
   "name": "popeyesmoke",
-  "version": "1.0.0",
-  "description": "Popeye.Smoke — Korsan Kıyısı: Sunlit coastal pirate arcade shooter inspired by Gun.Smoke mechanics with Popeye & single-page multi-sprite sheet.",
-  "type": "module",
+  "version": "0.0.1",
+  "private": true,
   "scripts": {
-    "dev": "python3 -m http.server 4173",
-    "build:sprites": "python3 tools/build_spritesheet.py",
-    "test": "node tests/verify_game.mjs"
+    "sprites": "node tools/sprites.mjs",
+    "dev": "python3 -m http.server 4173"
   },
-  "keywords": [
-    "arcade",
-    "shooter",
-    "gunsmoke",
-    "popeye",
-    "pirates",
-    "html5-canvas"
-  ],
-  "license": "MIT"
+  "description": "Popeye Smoke",
+  "dependencies": {
+    "@capacitor-community/admob": "^8.3.0",
+    "@capacitor/android": "^8.5.3",
+    "@capacitor/cli": "^8.5.3",
+    "@capacitor/core": "^8.5.3"
+  },
+  "devDependencies": {
+    "sharp": "^0.34.5"
+  }
 }
