@@ -170,7 +170,7 @@ export class View {
     if (r.up.gull) a.draw(c, 'chiefs', 7, p.x - 44, p.y + 7 * Math.sin(time * 6), 48);
     if (r.up.parrot) a.draw(c, 'chiefs', 8, p.x + 44, p.y + 7 * Math.cos(time * 6), 46);
     if (p.inv > 0 || g.cloud > 0) {
-      disk(c, p.x, p.y, 43 + sin(time * 9) * 3, g.fury > 0 ? '#9aff36aa' : '#aaf5ff88');
+      disk(c, p.x, p.y, 43 + Math.sin(time * 9) * 3, g.fury > 0 ? '#9aff36aa' : '#aaf5ff88');
       c.lineWidth = 3;
       c.strokeStyle = g.fury > 0 ? '#64dd19' : '#eafeff';
       c.stroke();

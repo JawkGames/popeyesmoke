@@ -1,6 +1,6 @@
 # Popeye Smoke
 
-JawkGames/popeyesmoke içinde çalışma dalı `yeniden`. Eski sürüm `main` dalında kalır. Bu dalın ilk sürümü v0.01. Sonraki güncellemelerde js/config.js içindeki C.surum değerini artır, NOTLAR.md geçmişine yaz. Android versionName ve ekrandaki sürüm buradan okunur.
+JawkGames/popeyesmoke içinde çalışma dalı `yeniden`. Eski sürüm `main` dalında kalır. Güncel sürüm v0.02. Sonraki güncellemelerde js/config.js içindeki C.surum değerini artır, NOTLAR.md geçmişine yaz. Android versionName ve ekrandaki sürüm buradan okunur.
 
 ## Yapı
 

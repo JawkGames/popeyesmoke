@@ -1,4 +1,4 @@
-# Popeye Smoke · v0.01
+# Popeye Smoke · v0.02
 
 ## Bölümler
 
@@ -37,5 +37,7 @@ Normal altın 15, patron ödülü 120 altındır. Hız, atış, menzil, sağlık
 Devam kaydı son bölüm başlangıcını yükler. Oyun sonunda bir kez ödüllü devam bir tam can kazandırır. Geçiş reklamları arasında 100 saniye, ödülden sonra 60 saniye beklenir.
 
 ## Geçmiş
+
+v0.02 — Koruma halkasının çiziminde tanımsız sin çağrısı Math.sin olarak düzeltildi. Bölüm başlangıcında takılmaya yol açan hata giderildi.
 
 v0.01 — yeniden dalında ilk dikey Phaser sürümü. Altı bölüm, beş silah, iki yardımcı, Kabak’ın dükkânı, 16 dil ve şeffaf PNG atlasları.
