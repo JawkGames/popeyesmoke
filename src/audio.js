@@ -44,7 +44,9 @@ export class AudioEngine {
     this.masterGain = null;
     this.bgmGain = null;
     this.sfxGain = null;
-    this.muted = false;
+    this.mode=0;
+    try{const n=+localStorage.getItem('popeyesmoke_sound_mode_v2');if([0,1,2].includes(n))this.mode=n;}catch{}
+    this.blockers=new Set();
     this.currentTrack = null;
     this.stepIndex = 0;
     this.timerId = null;
@@ -64,10 +66,10 @@ export class AudioEngine {
       this.bgmGain.connect(this.masterGain);
       this.sfxGain.connect(this.masterGain);
       this.masterGain.connect(this.ctx.destination);
-      this.masterGain.gain.value = this.muted ? 0 : 0.75;
+      this.sync();
       this._buildNoiseBuffer();
     }
-    if (this.ctx?.state === "suspended") {
+    if (this.ctx?.state === "suspended" && !this.blockers.size) {
       this.ctx.resume().catch(() => {});
     }
   }
@@ -80,17 +82,12 @@ export class AudioEngine {
     this._noiseBuf = buf;
   }
 
-  setMuted(muted) {
-    this.muted = muted;
-    if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.75, this.ctx.currentTime, 0.02);
-    }
-  }
-
-  toggleMute() {
-    this.setMuted(!this.muted);
-    return this.muted;
-  }
+  get muted(){return this.mode===2;}
+  sync(){if(!this.ctx||!this.masterGain)return;const t=this.ctx.currentTime;const silent=this.blockers.size||this.mode===2;this.masterGain.gain.setTargetAtTime(silent?0:.75,t,.015);this.bgmGain.gain.setTargetAtTime(this.mode===0&&!silent ? .22 : 0,t,.015);this.sfxGain.gain.setTargetAtTime(silent?0:.42,t,.015);}
+  block(reason,on){if(on)this.blockers.add(reason);else this.blockers.delete(reason);this.sync();}
+  setMode(n){this.mode=[0,1,2].includes(n)?n:0;try{localStorage.setItem('popeyesmoke_sound_mode_v2',String(this.mode))}catch{}this.sync();}
+  setMuted(on){this.setMode(on?2:0);}
+  toggleMute(){this.setMode((this.mode+1)%3);return this.muted;}
 
   startBgm(trackName) {
     if (this.currentTrack === trackName && this.timerId) return;
@@ -100,7 +97,7 @@ export class AudioEngine {
     const track = TRACKS[trackName];
     if (!track) return;
     const tick = () => {
-      if (this.ctx && !this.muted && this.ctx.state === "running") {
+      if (this.ctx && this.mode===0 && !this.blockers.size && this.ctx.state === "running") {
         const idx = this.stepIndex % track.lead.length;
         const leadNote = track.lead[idx];
         const bassNote = track.bass[idx];
@@ -125,7 +122,7 @@ export class AudioEngine {
   }
 
   _playTone(freq, dur, type, vol, dest, endFreq = null) {
-    if (!this.ctx || this.muted) return;
+    if(!this.ctx||this.muted||this.blockers.size)return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
@@ -143,7 +140,7 @@ export class AudioEngine {
   }
 
   _playNoise(dur, vol = 0.2, highpass = 600) {
-    if (!this.ctx || this.muted || !this._noiseBuf) return;
+    if(!this.ctx||this.muted||this.blockers.size||!this._noiseBuf)return;
     const now = this.ctx.currentTime;
     const src = this.ctx.createBufferSource();
     src.buffer = this._noiseBuf;
@@ -162,7 +159,7 @@ export class AudioEngine {
 
   playSfx(name) {
     this.unlock();
-    if (!this.ctx || this.muted) return;
+    if(!this.ctx||this.muted||this.blockers.size)return;
     switch (name) {
       case "shootPistol":
         this._playTone(620, 0.07, "square", 0.16, this.sfxGain, 170);

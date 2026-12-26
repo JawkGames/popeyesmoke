@@ -2,6 +2,7 @@ import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
   DIFFICULTIES,
+  SHOP_UPGRADES, SHOP_SUPPLIES,
   SKILL_UNLOCK_BY_STAGE,
   STORAGE_KEYS,
   WEAPON_ORDER,
@@ -18,10 +19,12 @@ import {
   spawnEnemy,
 } from "./entities.js";
 import { ParticleSystem } from "./particles.js";
-import { buildStageContent } from "./stages.js";
+import { buildStageContent, stageSlot, stageDifficulty, circuitOf, stageNumber } from "./stages.js";
+import { SUITS, loadProfile, saveProfile, validCheckpoint, gain, stageAward } from './profile.js';
+import { ads } from './ads.js';
 
 export class GameEngine {
-  constructor({ canvas, atlas, input, audio, ui }) {
+  constructor({ canvas, atlas, input, audio, ui, adService=ads }) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.ctx.imageSmoothingEnabled = false;
@@ -29,8 +32,10 @@ export class GameEngine {
     this.input = input;
     this.audio = audio;
     this.ui = ui;
+    this.ads=adService;this.profile=loadProfile();
+    this.stageSettled=false;this.stageCoinAward=0;this.stageDoubled=false;this.reviveUsed=false;this.pauseSpinUsed=false;this.reviveState="PLAYING";
 
-    this.lang = (typeof localStorage !== "undefined" ? localStorage.getItem(STORAGE_KEYS.LANG) : null) || "tr";
+    this.lang="tr";try{if(localStorage.getItem(STORAGE_KEYS.LANG)==="en")this.lang="en"}catch{}
     this.state = "TITLE"; // TITLE, WANTED, PLAYING, BOSS_INTRO, BOSS_FIGHT, SKILL_UNLOCK, SHOP, PAUSED, GAMEOVER, VICTORY
     this.prevStateBeforePause = "PLAYING";
     this.campaign = createInitialCampaignState("normal");
@@ -52,6 +57,7 @@ export class GameEngine {
     this.stageClearTimer = 0;
     this.oliveRescued = false;
     this.highScores = this._loadHighScores();
+    for(const record of this.highScores){const n=record?.won?record.stage:Math.max(0,(record?.stage||1)-1);if(Number.isSafeInteger(n))this.profile.best=Math.max(this.profile.best,n);}
     this.ngPlusUnlocked =
       typeof localStorage !== "undefined" && localStorage.getItem(STORAGE_KEYS.NG_PLUS) === "1";
 
@@ -62,7 +68,7 @@ export class GameEngine {
   _loadHighScores() {
     try {
       const raw = typeof localStorage !== "undefined" ? localStorage.getItem(STORAGE_KEYS.HIGH_SCORES) : null;
-      return raw ? JSON.parse(raw) : [];
+      const parsed=raw?JSON.parse(raw):[];return Array.isArray(parsed)?parsed.filter(e=>e&&typeof e==="object"&&Number.isFinite(e.score)):[];
     } catch {
       return [];
     }
@@ -132,7 +138,73 @@ export class GameEngine {
   startNewCampaign(difficulty = "normal") {
     this.audio.unlock();
     this.campaign = createInitialCampaignState(difficulty);
+    this.campaign.permanent={...this.profile.perks};
     this.prepareStage(1, true);
+  }
+
+  persistProfile(){saveProfile(this.profile);}
+  checkpoint(phase='stage'){
+    this.profile.checkpoint=validCheckpoint({phase,campaign:this.campaign,award:this.stageCoinAward,doubled:this.stageDoubled});
+    this.persistProfile();
+  }
+  resumeCampaign(){
+    if(this.ads.busy)return false;
+    const cp=validCheckpoint(this.profile.checkpoint);if(!cp)return false;
+    this.audio.unlock();this.campaign=cp.campaign;this.campaign.permanent={...this.profile.perks};
+    if(cp.phase==='stage'){this.prepareStage(this.campaign.stage,true);return true;}
+    this.stageContent=buildStageContent(this.campaign.stage);this.cameraY=0;
+    this.player=createPlayer(this.campaign,this.stageContent.def.length);
+    this.stageSettled=true;this.stageCoinAward=cp.award;this.stageDoubled=cp.doubled;
+    this.oliveRescued=stageSlot(this.campaign.stage)===6;this.stageClearTimer=0;
+    this.state=cp.phase==='victory'?'VICTORY':'SHOP';this.audio.startBgm(cp.phase==='victory'?'victory':'shop');this.ui.syncAll(this);return true;
+  }
+  async rewardRevive(){
+    if(this.state!=='GAMEOVER'||this.reviveUsed||this.ads.busy||!this.player)return false;
+    if(!await this.ads.showRewarded())return false;
+    if(this.state!=='GAMEOVER'||this.reviveUsed)return false;
+    this.reviveUsed=true;this.campaign.lives=1;this.player.hp=this.player.maxHp;this.player.invulnTimer=3;
+    this.player.hurtTimer=0;this.enemyBullets.length=0;this.bombs.length=0;this.input.clear?.();
+    this.state=this.reviveState;this.audio.startBgm(this.state==='BOSS_FIGHT'?'boss':'stage');this.ui.syncAll(this);return true;
+  }
+  async rewardSpinach(){
+    if(this.state!=='PAUSED'||this.pauseSpinUsed||!this.player||this.player.spinach>=100||this.ads.busy)return false;
+    if(!await this.ads.showRewarded())return false;
+    if(this.state!=='PAUSED'||this.pauseSpinUsed)return false;
+    this.pauseSpinUsed=true;this.player.spinach=Math.min(100,this.player.spinach+50);this.ui.syncAll(this);return true;
+  }
+  async rewardDouble(){
+    if(!['SHOP','VICTORY'].includes(this.state)||!this.stageCoinAward||this.stageDoubled||this.ads.busy)return false;
+    if(!await this.ads.showRewardedInterstitial())return false;
+    if(!['SHOP','VICTORY'].includes(this.state)||this.stageDoubled)return false;
+    this.stageDoubled=true;gain(this.profile,this.stageCoinAward);this.checkpoint(this.state==='VICTORY'?'victory':'shop');this.ui.syncAll(this);return true;
+  }
+  buyShopUpgrade(id,ad=false){
+    if(this.state!=='SHOP')return false;
+    const u=SHOP_UPGRADES.find(q=>q.id===id),c=this.campaign;
+    if(!u)return false;const lv=c.upgrades[u.id]||0;
+    if(lv>=u.maxLevel)return false;
+    const cost=u.baseCost+lv*u.stepCost;
+    if(ad){c.adUpgrades??={};c.adUpgrades[id]=(c.adUpgrades[id]||0)+1;
+      if(c.adUpgrades[id]<3){this.checkpoint('shop');return true;}
+    }else{if(c.gold<cost)return false;c.gold-=cost;}
+    c.upgrades[id]=lv+1;c.adUpgrades[id]=0;this.checkpoint('shop');return true;
+  }
+  async rewardShopUpgrade(id){
+    if(this.state!=='SHOP'||this.ads.busy)return false;
+    const u=SHOP_UPGRADES.find(q=>q.id===id);if(!u||this.campaign.upgrades[id]>=u.maxLevel)return false;
+    if(!await this.ads.showRewarded())return false;
+    if(this.state!=='SHOP')return false;return this.buyShopUpgrade(id,true);
+  }
+  async rewardShopGold(){
+    if(this.state!=='SHOP'||this.ads.busy||(this.campaign.adSupplies?.gold||0)>=2)return false;
+    if(!await this.ads.showRewarded())return false;
+    if(this.state!=='SHOP')return false;
+    this.campaign.adSupplies??={};this.campaign.adSupplies.gold=(this.campaign.adSupplies.gold||0)+1;
+    this.campaign.gold=Math.min(Number.MAX_SAFE_INTEGER,this.campaign.gold+180);this.checkpoint('shop');this.ui.syncAll(this);return true;
+  }
+  continueVoyage(){
+    if(this.state!=='VICTORY')return false;
+    this.openShop();return true;
   }
 
   retryCurrentStage() {
@@ -143,8 +215,10 @@ export class GameEngine {
   }
 
   prepareStage(stageNum, showWanted = true) {
-    this.campaign.stage = stageNum;
-    this.stageContent = buildStageContent(stageNum);
+    this.campaign.stage=stageNumber(stageNum);
+    this.stageSettled=false;this.stageCoinAward=0;this.stageDoubled=false;this.reviveUsed=false;this.pauseSpinUsed=false;this.campaign.adSupplies={};
+    this.campaign.permanent={...this.profile.perks};
+    this.stageContent=buildStageContent(this.campaign.stage);
     const len = this.stageContent.def.length;
     this.cameraY = len - CANVAS_HEIGHT;
     this.bossArenaY = 0;
@@ -159,6 +233,7 @@ export class GameEngine {
     this.particles.clear();
     this.oliveRescued = false;
     this.stageClearTimer = 0;
+    this.checkpoint("stage");
 
     if (showWanted) {
       this.state = "WANTED";
@@ -177,9 +252,11 @@ export class GameEngine {
   }
 
   togglePause() {
+    if(this.ads.busy)return;
     if (this.state === "PLAYING" || this.state === "BOSS_FIGHT" || this.state === "BOSS_INTRO") {
       this.prevStateBeforePause = this.state;
       this.state = "PAUSED";
+      this.input.clear?.();
       this.ui.syncAll(this);
     } else if (this.state === "PAUSED") {
       this.state = this.prevStateBeforePause;
@@ -221,6 +298,7 @@ export class GameEngine {
   }
 
   update(dt) {
+    if(this.ads.busy){this.input.endFrame();return;}
     if (!Number.isFinite(dt)) dt = 0.016;
     this.globalTime += dt;
 
@@ -610,6 +688,7 @@ export class GameEngine {
         this.bombs.length = 0;
         this.particles.spawnExplosion(p.x, p.y, 1.2);
       } else {
+        this.reviveState=this.state==="BOSS_FIGHT"?"BOSS_FIGHT":"PLAYING";
         this.state = "GAMEOVER";
         this.audio.stopBgm();
         this._saveScoreEntry(false);
@@ -630,7 +709,7 @@ export class GameEngine {
       this.cameraY = Math.max(0, this.cameraY - spd * dt);
 
       // Trigger scripted coastal waves
-      const diff = DIFFICULTIES[this.campaign.difficulty] || DIFFICULTIES.normal;
+      const diff=stageDifficulty(DIFFICULTIES[this.campaign.difficulty]||DIFFICULTIES.normal,this.campaign.stage);
       for (const w of this.stageContent.waves) {
         if (!w.triggered && this.cameraY <= w.triggerY) {
           w.triggered = true;
@@ -875,7 +954,7 @@ export class GameEngine {
 
       const allDead = this.bosses.every((b) => b.dead);
       if (allDead) {
-        const stInfo = t(this.lang, `stages.${this.campaign.stage - 1}`);
+        const stInfo = t(this.lang, `stages.${stageSlot(this.campaign.stage)-1}`);
         const bounty = Math.round(
           (stInfo?.bossBounty || 2000) * (this.campaign.wantedActive ? 2 : 1)
         );
@@ -886,7 +965,7 @@ export class GameEngine {
         this.enemies.forEach((e) => {
           e.dead = true;
         });
-        if (this.campaign.stage === 6) {
+        if (stageSlot(this.campaign.stage)===6) {
           this.oliveRescued = true;
         }
         this.stageClearTimer = 2.0;
@@ -896,37 +975,32 @@ export class GameEngine {
   }
 
   _finishStageProgression() {
-    this.campaign.carryOverSkiff = this.player.skiffHp > 0;
-    this.campaign.carryOverSpinach = this.player.spinach;
-    this.campaign.wantedActive = false;
-
-    if (this.campaign.stage >= 6) {
-      this._saveScoreEntry(true);
-      this.state = "VICTORY";
-      this.audio.startBgm("victory");
-      this.ui.syncAll(this);
-      return;
+    if(this.stageSettled)return;this.stageSettled=true;
+    this.campaign.carryOverSkiff=this.player.skiffHp>0;
+    this.campaign.carryOverSpinach=this.player.spinach;
+    this.campaign.wantedActive=false;
+    this.stageCoinAward=stageAward(this.campaign.stage);
+    this.stageDoubled=false;gain(this.profile,this.stageCoinAward);
+    this.profile.best=Math.max(this.profile.best,this.campaign.stage);
+    // Every sixth stage is a milestone celebration, not a finite campaign end.
+    if(stageSlot(this.campaign.stage)===6){
+      this._saveScoreEntry(true);this.state="VICTORY";this.audio.startBgm("victory");
+      this.checkpoint('victory');this.ui.syncAll(this);return;
     }
-
-    const unlock = SKILL_UNLOCK_BY_STAGE[this.campaign.stage];
-    if (unlock && !this.campaign.unlockedSkills[unlock.id]) {
-      this.campaign.unlockedSkills[unlock.id] = true;
-      this.state = "SKILL_UNLOCK";
-      this.audio.playSfx("unlockSkill");
-      this.ui.showSkillUnlock(this, unlock);
-    } else {
-      this.openShop();
-    }
+    const unlock=SKILL_UNLOCK_BY_STAGE[this.campaign.stage];
+    if(unlock&&!this.campaign.unlockedSkills[unlock.id]){
+      this.campaign.unlockedSkills[unlock.id]=true;this.state="SKILL_UNLOCK";
+      this.checkpoint('shop');this.audio.playSfx("unlockSkill");this.ui.showSkillUnlock(this,unlock);
+    }else this.openShop();
   }
-
-  openShop() {
-    this.state = "SHOP";
-    this.audio.startBgm("shop");
-    this.ui.syncAll(this);
+  openShop(){
+    this.state="SHOP";this.audio.startBgm("shop");this.checkpoint('shop');this.ui.syncAll(this);
   }
-
-  advanceFromShop() {
-    this.prepareStage(this.campaign.stage + 1, true);
+  async advanceFromShop(){
+    if(this.state!=="SHOP"||this.ads.busy)return false;
+    if(this.campaign.stage>=3)await this.ads.maybeInterstitial();
+    if(this.state!=='SHOP')return false;
+    this.prepareStage(Math.min(Number.MAX_SAFE_INTEGER,this.campaign.stage+1),true);return true;
   }
 
   _addScore(pts) {
@@ -1043,7 +1117,7 @@ export class GameEngine {
   _updateBosses(dt) {
     if (this.state !== "BOSS_FIGHT") return;
     const p = this.player;
-    const diff = DIFFICULTIES[this.campaign.difficulty] || DIFFICULTIES.normal;
+    const diff=stageDifficulty(DIFFICULTIES[this.campaign.difficulty]||DIFFICULTIES.normal,this.campaign.stage);
 
     for (const boss of this.bosses) {
       if (boss.dead) continue;
@@ -1538,7 +1612,7 @@ export class GameEngine {
     }
 
     // Olive Oyl at end of Stage 6 flagship!
-    if (this.campaign.stage === 6) {
+    if (stageSlot(this.campaign.stage)===6) {
       const oy = 66 - this.cameraY;
       if (oy > -40 && oy < CANVAS_HEIGHT + 40) {
         drawList.push({
@@ -1666,7 +1740,7 @@ export class GameEngine {
             } else {
               frame = this.atlas.getAnimationFrame(`${superPrefix}_walk`, p.walkTimer);
             }
-            this.atlas.drawFrame(ctx, frame, p.x, sy, { scale: 1.2 });
+            this.atlas.drawFrame(ctx,frame,p.x,sy,{scale:1.2,outfit:this.profile.outfit,colors:SUITS[this.profile.outfit]?.colors});
           }
           ctx.globalAlpha = 1;
         },
@@ -1729,7 +1803,7 @@ export class GameEngine {
       const totalHp = this.bosses.reduce((s, b) => s + Math.max(0, b.hp), 0);
       const totalMax = this.bosses.reduce((s, b) => s + b.maxHp, 0);
       const ratio = Math.max(0, Math.min(1, totalHp / Math.max(1, totalMax)));
-      const stInfo = t(this.lang, `stages.${this.campaign.stage - 1}`);
+      const stInfo = t(this.lang, `stages.${stageSlot(this.campaign.stage)-1}`);
       ctx.save();
       ctx.fillStyle = "rgba(14, 24, 34, 0.84)";
       ctx.fillRect(50, 14, 380, 26);

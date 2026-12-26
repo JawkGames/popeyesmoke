@@ -190,13 +190,35 @@ function seededRand(seed) {
   };
 }
 
+export function stageNumber(n){return Number.isSafeInteger(n)&&n>=1?n:1;}
+export function stageSlot(n){return (stageNumber(n)-1)%STAGE_DEFS.length+1;}
+export function circuitOf(n){return Math.floor((stageNumber(n)-1)/STAGE_DEFS.length);}
+export function stageTier(n){return 1-Math.exp(-Math.max(0,stageNumber(n)-6)/55);}
+const seaPalettes=[
+ ['#1598b4','#116380','#fff3c3'],['#3bbdcb','#137d9f','#f5ffe4'],['#3594b6','#284b75','#fff1d3'],
+ ['#1e789e','#104b76','#eff6ff'],['#2385b8','#233b74','#ffe3c4'],['#397b98','#12345b','#dbf5ff']
+];
+export function stageDefinition(n){
+ n=stageNumber(n);
+ const base=STAGE_DEFS[stageSlot(n)-1],cycle=circuitOf(n);if(cycle===0)return base;
+ const k=stageTier(n),pal=seaPalettes[(stageSlot(n)+cycle)%seaPalettes.length];
+ return {...base, length:base.length+Math.round(k*800),
+   scrollSpeed:base.scrollSpeed*(1+k*.12),
+   theme:{...base.theme,water:pal[0],waterDeep:pal[1],foam:pal[2]},
+   boss:{...base.boss,hp:Math.round(base.boss.hp*(1+k*.32))}};
+}
+export function stageDifficulty(diff,n){
+ const k=stageTier(n);
+ return {...diff,enemyHpMult:diff.enemyHpMult*(1+k*.23),enemySpeedMult:diff.enemySpeedMult*(1+k*.18),enemyFireMult:diff.enemyFireMult*(1+k*.22)};
+}
 /**
  * Generates deterministic coastal obstacles, destructible barrels/crates/cages,
- * and enemy ambush waves for the given stage (1..6).
+ * and enemy ambush waves for the given stage; original 1–6 are retained, then unbounded circuits.
  */
 export function buildStageContent(stageNum) {
-  const def = STAGE_DEFS[stageNum - 1] || STAGE_DEFS[0];
-  const rand = seededRand(stageNum * 97711 + 1337);
+  stageNum=stageNumber(stageNum);
+  const def=stageDefinition(stageNum);
+  const rand = seededRand((Math.imul(stageNum,97711)+1337)>>>0);
   const obstacles = [];
   const destructibles = [];
   const waves = [];
@@ -312,11 +334,11 @@ export function buildStageContent(stageNum) {
   }
 
   // Scripted coastal ambush waves triggered as camera approaches triggerY
-  const baseCount = 2 + Math.floor(stageNum * 0.5);
+  const baseCount=stageNum<=6?2+Math.floor(stageNum*.5):Math.min(7,4+Math.floor(stageTier(stageNum)*3));
   for (let wy = def.length - 260; wy > 640; wy -= 185) {
     const shore = def.getShore(wy);
     const waveEnemies = [];
-    const count = baseCount + (rand() < 0.45 ? 1 : 0);
+    const count = Math.min(8,baseCount+(rand()<.45?1:0));
 
     for (let i = 0; i < count; i++) {
       const r = rand();

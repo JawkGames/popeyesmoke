@@ -6,6 +6,12 @@ import {
   WEAPONS,
 } from "./config.js";
 import { t } from "./i18n.js";
+import { ex } from './extra-i18n.js';
+import { stageSlot,circuitOf } from './stages.js';
+import { SUITS,PERKS,adCost,buySuit,buyPerk,daily,claimChest } from './profile.js';
+const activeState=s=>['PLAYING','BOSS_FIGHT','BOSS_INTRO'].includes(s);
+const xWanted=(lang,n,name)=>ex(lang,'resumeStage')+' '+n+' · '+name;
+
 
 export class GameUI {
   constructor({ atlas, audio }) {
@@ -19,6 +25,7 @@ export class GameUI {
     this.atlasShowGrid = true;
     this._previewTimer = 0;
     this._lastHudHash = "";
+    this.profileTab="wardrobe";this.toastTimer=null;
 
     this.el = {
       gameTitle: document.getElementById("ui-game-title"),
@@ -66,9 +73,20 @@ export class GameUI {
     this.engine = engine;
 
     // Header actions
-    document.getElementById("btn-lang").addEventListener("click", () => {
-      engine.setLanguage(engine.lang === "tr" ? "en" : "tr");
-    });
+    document.getElementById("btn-lang").addEventListener("click",()=>this.openLanguage());
+    document.querySelectorAll("[data-lang]").forEach(btn=>btn.addEventListener("click",()=>{if(engine.ads.busy)return;engine.setLanguage(btn.dataset.lang);document.getElementById("modal-language").classList.add("hidden")}));
+    document.getElementById("btn-privacy").addEventListener("click",()=>engine.ads.privacy());
+    document.getElementById("btn-fullscreen").addEventListener("click",()=>this.fullscreen());
+    document.getElementById("btn-continue-campaign").addEventListener("click",()=>engine.resumeCampaign());
+    for(const [id,tab] of [["btn-open-wardrobe","wardrobe"],["btn-open-perks","perks"],["btn-open-daily","daily"]])
+      document.getElementById(id).addEventListener("click",()=>this.openProfile(tab));
+    document.querySelectorAll("[data-profile]").forEach(btn=>btn.addEventListener("click",()=>this.openProfile(btn.dataset.profile)));
+    document.getElementById("btn-reward-revive").addEventListener("click",()=>this.checkReward(()=>engine.rewardRevive()));
+    document.getElementById("btn-pause-spinach").addEventListener("click",()=>this.checkReward(()=>engine.rewardSpinach()));
+    document.getElementById("btn-victory-continue").addEventListener("click",()=>engine.continueVoyage());
+    document.getElementById("btn-victory-double").addEventListener("click",()=>this.checkReward(()=>engine.rewardDouble()));
+    document.getElementById("btn-shop-double").addEventListener("click",()=>this.checkReward(()=>engine.rewardDouble()));
+    document.getElementById("btn-shop-gold").addEventListener("click",()=>this.checkReward(()=>engine.rewardShopGold()));
     document.getElementById("btn-mute").addEventListener("click", () => {
       this.audio.unlock();
       this.audio.toggleMute();
@@ -155,49 +173,101 @@ export class GameUI {
       });
     });
 
-    // Touch controls
-    const touchBar = document.getElementById("touch-bar");
-    touchBar.querySelectorAll("[data-move]").forEach((btn) => {
-      const [mx, my] = btn.dataset.move.split(",").map(Number);
-      const on = (e) => {
-        e.preventDefault();
-        engine.input.setVirtualMove(mx, my);
-      };
-      const off = (e) => {
-        e.preventDefault();
-        engine.input.setVirtualMove(0, 0);
-      };
-      btn.addEventListener("pointerdown", on);
-      btn.addEventListener("pointerup", off);
-      btn.addEventListener("pointercancel", off);
-      btn.addEventListener("pointerleave", off);
-    });
-    touchBar.querySelectorAll("[data-fire]").forEach((btn) => {
-      const lane = btn.dataset.fire;
-      btn.addEventListener("pointerdown", (e) => {
-        e.preventDefault();
-        engine.input.setVirtualFire(lane, true);
-      });
-      const off = (e) => {
-        e.preventDefault();
-        engine.input.setVirtualFire(lane, false);
-      };
-      btn.addEventListener("pointerup", off);
-      btn.addEventListener("pointercancel", off);
-      btn.addEventListener("pointerleave", off);
-    });
-    touchBar.querySelectorAll("[data-key]").forEach((btn) => {
-      btn.addEventListener("pointerdown", (e) => {
-        e.preventDefault();
-        engine.input.triggerAction(btn.dataset.key);
-      });
-    });
-
+    // Multi-touch controls: pointer capture and independent per-lane ownership.
+    const touchBar=document.getElementById("touch-bar"),moves=new Map(),fires=new Map();
+    const syncMove=()=>{let x=0,y=0;for(const d of moves.values()){x+=d.x;y+=d.y;}const n=Math.max(1,Math.hypot(x,y));engine.input.setVirtualMove(x/n,y/n)};
+    const syncFire=()=>{for(const lane of ['left','up','right'])engine.input.setVirtualFire(lane,[...fires.values()].some(q=>q.lane===lane))};
+    const release=(map,e,sync)=>{const q=map.get(e.pointerId);map.delete(e.pointerId);if(q&&!Array.from(map.values()).some(v=>v.el===q.el))q.el.classList.remove('active');sync()};
+    const accept=()=>activeState(engine.state)&&!engine.ads.busy;
+    for(const btn of touchBar.querySelectorAll("[data-move]")){
+      const [x,y]=btn.dataset.move.split(',').map(Number);
+      btn.setAttribute('aria-label',x<0?'Move left':x>0?'Move right':y<0?'Move up':'Move down');
+      btn.addEventListener('pointerdown',e=>{e.preventDefault();if(!accept())return;btn.setPointerCapture?.(e.pointerId);moves.set(e.pointerId,{x,y,el:btn});btn.classList.add('active');syncMove()});
+      for(const name of ['pointerup','pointercancel','lostpointercapture'])btn.addEventListener(name,e=>release(moves,e,syncMove));
+    }
+    for(const btn of touchBar.querySelectorAll("[data-fire]")){
+      const lane=btn.dataset.fire;
+      btn.addEventListener('pointerdown',e=>{e.preventDefault();if(!accept())return;btn.setPointerCapture?.(e.pointerId);fires.set(e.pointerId,{lane,el:btn});btn.classList.add('active');syncFire()});
+      for(const name of ['pointerup','pointercancel','lostpointercapture'])btn.addEventListener(name,e=>release(fires,e,syncFire));
+    }
+    touchBar.querySelectorAll('[data-key]').forEach(btn=>btn.addEventListener('pointerdown',e=>{e.preventDefault();if(accept())engine.input.triggerAction(btn.dataset.key)}));
+    this.resetTouch=()=>{moves.clear();fires.clear();touchBar.querySelectorAll('.active').forEach(e=>e.classList.remove('active'));engine.input.clear?.();syncMove();syncFire()};
+    window.addEventListener('blur',()=>this.resetTouch());
     // Periodic mini-sprite preview animator (portraits, title, shop, atlas inspector)
     setInterval(() => this._animateMiniPreviews(), 150);
   }
 
-  _drawSpriteBox(canvas, frameName, scale = 2) {
+  message(text){const el=document.getElementById('reward-toast');el.textContent=text;el.classList.remove('hidden');clearTimeout(this.toastTimer);this.toastTimer=setTimeout(()=>el.classList.add('hidden'),2500);}
+  async checkReward(fn){
+    if(this.engine.ads.busy)return false;
+    let success=false;
+    try{success=await fn()}catch{success=false}
+    if(!success)this.message(ex(this.engine.lang,'adError'));
+    else this.audio.playSfx('powerup');
+    return success;
+  }
+  adLabel(){return (this.engine.ads.webTest?'TEST · ':'▶ ')+ex(this.engine.lang,'ad');}
+  async fullscreen(){
+    if(window.Capacitor?.isNativePlatform?.())return;
+    try{
+      if(document.fullscreenElement){screen.orientation?.unlock?.();await document.exitFullscreen?.()}
+      else {await document.documentElement.requestFullscreen?.();await screen.orientation?.lock?.('portrait')}
+    }catch{}
+  }
+  pauseForModal(){
+    if(activeState(this.engine.state)&&!this.engine.ads.busy)this.engine.togglePause();
+    this.resetTouch?.();
+  }
+  openLanguage(){
+    if(this.engine.ads.busy)return;
+    this.pauseForModal();
+    document.getElementById('language-title').textContent=ex(this.engine.lang,'language');
+    document.querySelectorAll('[data-lang]').forEach(btn=>btn.classList.toggle('active',btn.dataset.lang===this.engine.lang));
+    const privacy=document.getElementById('btn-privacy');privacy.textContent=ex(this.engine.lang,'privacy');privacy.classList.toggle('hidden',!this.engine.ads.privacyRequired);
+    document.getElementById('modal-language').classList.remove('hidden');
+  }
+  openProfile(tab){
+    if(this.engine.ads.busy)return;
+    this.pauseForModal();
+    this.profileTab=tab;this.renderProfile();
+    document.getElementById('modal-profile').classList.remove('hidden');
+  }
+  renderProfile(){
+    const e=this.engine,p=e.profile,lang=e.lang,x=k=>ex(lang,k),tab=this.profileTab,wrap=document.getElementById('profile-content');
+    document.getElementById('profile-title').textContent=x(tab);
+    document.getElementById('profile-wallet').textContent='◉ '+p.coins+'  ·  '+x('bank');
+    document.querySelectorAll('[data-profile]').forEach(btn=>{btn.textContent=x(btn.dataset.profile);btn.classList.toggle('active',btn.dataset.profile===tab)});
+    document.getElementById('profile-error').textContent=x('adInfo');
+    wrap.replaceChildren();
+    const addBtn=(card,label,fn,reward=false,off=false)=>{const b=document.createElement('button');b.type='button';b.className=reward?'btn-reward':'btn-parchment';b.textContent=label;b.disabled=off;b.onclick=()=>{if(!e.ads.busy)fn()};card.append(b);return b};
+    const card=(title,src,symbol)=>{const el=document.createElement('div');el.className='profile-card';if(src){const im=document.createElement('img');im.src=src;im.alt=title;el.append(im)}else if(symbol){const span=document.createElement('span');span.className='perk-symbol';span.textContent=symbol;el.append(span)}const h=document.createElement('strong');h.textContent=title;el.append(h);return el};
+    const note=(el,msg)=>{const p=document.createElement('p');p.textContent=msg;el.append(p)};
+    const finish=()=>{e.persistProfile();this.renderProfile();this.syncAll(e)};
+    const buy=(fn)=>{if(fn())finish();else this.message(x('notEnough'))};
+    const earn=async(fn)=>{if(await this.checkReward(()=>e.ads.showRewarded())){if(fn())finish()}};
+    if(tab==='wardrobe'){
+      const grid=document.createElement('div');grid.className='profile-grid';
+      SUITS.forEach((s,i)=>{const c=card(s.name,'assets/ui/suit'+i+'.webp');const own=p.owned.includes(i);
+        if(own)addBtn(c,p.outfit===i?x('equipped'):x('equip'),()=>buy(()=>buySuit(p,i)),false,p.outfit===i);
+        else{addBtn(c,'◉ '+s.cost,()=>buy(()=>buySuit(p,i)),false,p.coins<s.cost);
+          addBtn(c,this.adLabel()+' '+(p.watches[i]||0)+'/'+adCost(s.cost),()=>earn(()=>buySuit(p,i,true)),true);}
+        grid.append(c);
+      });wrap.append(grid);
+    }else if(tab==='perks'){
+      const grid=document.createElement('div');grid.className='profile-grid';
+      PERKS.forEach(q=>{const c=card(x(q.id),null,q.symbol),lv=p.perks[q.id]||0,cost=q.cost[lv];note(c,x('level')+' '+lv+' / '+q.cost.length);
+        if(cost){addBtn(c,'◉ '+cost,()=>buy(()=>buyPerk(p,q.id)),false,p.coins<cost);addBtn(c,this.adLabel()+' '+(p.perkWatches[q.id]||0)+'/3',()=>earn(()=>buyPerk(p,q.id,true)),true)}
+        else addBtn(c,x('max'),()=>{},false,true);
+        grid.append(c);
+      });wrap.append(grid);
+    }else{
+      const d=daily(p),c=card(x('daily'),'assets/ui/chest.webp');c.classList.add('daily-card');note(c,x('dailyDesc'));
+      addBtn(c,d.free?x('claimed'):'◉ 100 · '+x('claim'),()=>buy(()=>claimChest(p)),false,d.free);
+      addBtn(c,d.ads>=3?x('claimed'):this.adLabel()+' · ◉ 150 ('+d.ads+'/3)',()=>earn(()=>claimChest(p,true)),true,d.ads>=3);wrap.append(c);
+    }
+  }
+
+  _drawSpriteBox(canvas, frameName, scale = 2, outfit = 0) {
     if (!canvas || !this.atlas.ready) return;
     const ctx = canvas.getContext("2d");
     ctx.imageSmoothingEnabled = false;
@@ -205,7 +275,7 @@ export class GameUI {
     this.atlas.drawFrame(ctx, frameName, canvas.width / 2, canvas.height / 2, {
       scale,
       anchorX: 0.5,
-      anchorY: 0.5,
+      anchorY: 0.5, outfit, colors:SUITS[outfit]?.colors,
     });
   }
 
@@ -217,12 +287,12 @@ export class GameUI {
     // HUD portrait
     const isSuper = this.engine.player?.spinachTimer > 0;
     const portraitFrame = this.atlas.getAnimationFrame(isSuper ? "super_walk" : "popeye_walk", tSec);
-    this._drawSpriteBox(this.el.portraitCanvas, portraitFrame, 1.7);
+    this._drawSpriteBox(this.el.portraitCanvas,portraitFrame,1.7,this.engine.profile.outfit);
 
     // Title hero preview
     if (!this.el.modalTitle.classList.contains("hidden")) {
       const tf = this.atlas.getAnimationFrame("popeye_victory", tSec);
-      this._drawSpriteBox(document.getElementById("title-hero-preview"), tf, 2.2);
+      this._drawSpriteBox(document.getElementById("title-hero-preview"),tf,2.2,this.engine.profile.outfit);
     }
 
     // Shop Wimpy
@@ -299,13 +369,23 @@ export class GameUI {
     document.getElementById("lbl-skills-head").textContent = t(lang, "hud.skills");
     document.getElementById("hud-wanted-badge").textContent = t(lang, "hud.wantedActive");
     document.getElementById("btn-atlas-top").textContent = t(lang, "hud.atlasBtn");
-    document.getElementById("btn-lang").textContent = lang.toUpperCase();
+    document.getElementById("btn-lang").textContent = "🌐 "+lang.toUpperCase();
 
     // Title screen labels
     document.getElementById("title-tagline").textContent = t(lang, "title.tagline");
     document.getElementById("title-desc").textContent = t(lang, "title.desc");
     document.getElementById("lbl-difficulty").textContent = t(lang, "title.difficultyLabel");
-    document.getElementById("btn-start-game").textContent = t(lang, "title.startBtn");
+    const x=k=>ex(lang,k);
+    document.getElementById("btn-start-game").textContent=x('newCampaign');
+    const resume=document.getElementById("btn-continue-campaign");
+    resume.textContent=x('continueCampaign')+(engine.profile.checkpoint?' · '+x('resumeStage')+' '+engine.profile.checkpoint.campaign.stage:'');
+    resume.classList.toggle('hidden',!engine.profile.checkpoint);
+    document.getElementById("btn-open-wardrobe").textContent='⚓ '+x('wardrobe');
+    document.getElementById("btn-open-perks").textContent='✦ '+x('perks');
+    document.getElementById("btn-open-daily").textContent='🎁 '+x('daily');
+    document.getElementById("title-wallet").textContent='◉ '+engine.profile.coins+' · '+x('bank');
+    document.getElementById("title-outfit").src='assets/ui/suit'+engine.profile.outfit+'.webp';
+    document.getElementById("title-tagline").textContent=x('endless');
     document.getElementById("btn-open-story").textContent = t(lang, "title.storyBtn");
     document.getElementById("btn-open-atlas").textContent = t(lang, "title.atlasBtn");
     document.getElementById("btn-open-guide").textContent = t(lang, "title.guideBtn");
@@ -323,13 +403,16 @@ export class GameUI {
     this.el.modalShop.classList.add("hidden");
 
     const st = engine.state;
+    document.body.dataset.gameState=st;
+    const touch=document.getElementById('touch-bar');touch.inert=!activeState(st);
+    if(!activeState(st))this.resetTouch?.();
     if (st === "TITLE") {
       this.el.modalTitle.classList.remove("hidden");
     } else if (st === "WANTED") {
       this._renderWantedModal(engine);
       this.el.modalWanted.classList.remove("hidden");
     } else if (st === "BOSS_INTRO") {
-      const stInfo = t(lang, `stages.${engine.campaign.stage - 1}`);
+      const stInfo=t(lang,`stages.${stageSlot(engine.campaign.stage)-1}`);
       document.getElementById("boss-intro-sub").textContent = t(lang, "hud.bossIncoming");
       document.getElementById("boss-intro-name").textContent = stInfo.bossName;
       document.getElementById("boss-intro-taunt").textContent = stInfo.bossTaunt;
@@ -339,6 +422,8 @@ export class GameUI {
       this._renderShopModal(engine);
       this.el.modalShop.classList.remove("hidden");
     } else if (st === "PAUSED") {
+      const spin=document.getElementById('btn-pause-spinach');spin.querySelector('span').textContent=x('spinach');
+      spin.disabled=engine.pauseSpinUsed||!engine.player||engine.player.spinach>=100;
       document.getElementById("pause-title").textContent = t(lang, "pause.title");
       document.getElementById("btn-resume").textContent = t(lang, "pause.resumeBtn");
       document.getElementById("btn-pause-atlas").textContent = t(lang, "pause.atlasBtn");
@@ -346,15 +431,18 @@ export class GameUI {
       document.getElementById("btn-pause-quit").textContent = t(lang, "pause.quitBtn");
       this.el.modalPause.classList.remove("hidden");
     } else if (st === "GAMEOVER") {
+      const rev=document.getElementById('btn-reward-revive');rev.querySelector('span').textContent=x('revive');rev.disabled=engine.reviveUsed;
       document.getElementById("gameover-title").textContent = t(lang, "gameover.title");
       document.getElementById("gameover-sub").textContent = t(lang, "gameover.subtitle");
-      document.getElementById("gameover-summary").textContent = `${t(lang, "hud.score")}: ${Math.round(engine.campaign.score)} • ${t(lang, "hud.stage")} ${engine.campaign.stage}/6`;
+      document.getElementById("gameover-summary").textContent = `${t(lang, "hud.score")}: ${Math.round(engine.campaign.score)} • ${t(lang, "hud.stage")} ${engine.campaign.stage}`;
       document.getElementById("btn-retry-stage").textContent = t(lang, "gameover.retryStageBtn");
       document.getElementById("btn-restart-all").textContent = t(lang, "gameover.restartBtn");
       document.getElementById("btn-gameover-menu").textContent = t(lang, "gameover.menuBtn");
       this.el.modalGameover.classList.remove("hidden");
     } else if (st === "VICTORY") {
-      document.getElementById("victory-title").textContent = t(lang, "victory.title");
+      document.getElementById("victory-title").textContent=circuitOf(engine.campaign.stage)===0?t(lang,"victory.title"):x("milestone");
+      document.getElementById("btn-victory-continue").textContent=x("voyage");
+      const db=document.getElementById("btn-victory-double");db.querySelector("span").textContent=engine.stageDoubled?x("claimed"):x("double")+" · ◉ "+engine.stageCoinAward;db.disabled=engine.stageDoubled||!engine.stageCoinAward;
       document.getElementById("victory-sub").textContent = t(lang, "victory.subtitle");
       const ngEl = document.getElementById("victory-ngplus");
       ngEl.textContent = t(lang, "victory.unlockNgPlus");
@@ -371,10 +459,10 @@ export class GameUI {
 
   _renderWantedModal(engine) {
     const lang = engine.lang;
-    const stIdx = engine.campaign.stage - 1;
+    const stIdx=stageSlot(engine.campaign.stage)-1;
     const stInfo = t(lang, `stages.${stIdx}`);
     document.getElementById("wanted-header").textContent = t(lang, "wanted.header");
-    document.getElementById("wanted-stage-name").textContent = stInfo.name;
+    document.getElementById("wanted-stage-name").textContent=xWanted(lang,engine.campaign.stage,stInfo.name);
     document.getElementById("wanted-boss-name").textContent = stInfo.bossName;
     document.getElementById("lbl-wanted-bounty").textContent = t(lang, "wanted.bountyLabel");
     document.getElementById("wanted-bounty-val").textContent = `${stInfo.bossBounty} PTS`;
@@ -383,8 +471,8 @@ export class GameUI {
     document.getElementById("wanted-boss-taunt").textContent = stInfo.bossTaunt;
     document.getElementById("wanted-tip").textContent = t(lang, "wanted.bonusTip");
     document.getElementById("btn-launch-stage").textContent = t(lang, "wanted.launchBtn");
-    const bossFrame = `boss${engine.campaign.stage}_walk_0`;
-    this._drawSpriteBox(document.getElementById("wanted-boss-preview"), bossFrame, engine.campaign.stage === 6 ? 1.3 : 1.7);
+    const bossFrame=`boss${stageSlot(engine.campaign.stage)}_walk_0`;
+    this._drawSpriteBox(document.getElementById("wanted-boss-preview"), bossFrame, stageSlot(engine.campaign.stage)===6 ? 1.3 : 1.7);
   }
 
   showSkillUnlock(engine, unlock) {
@@ -409,6 +497,8 @@ export class GameUI {
     document.getElementById("shop-upgrades-tab").textContent = t(lang, "shop.upgradesTab");
     document.getElementById("shop-arsenal-tab").textContent = t(lang, "shop.arsenalTab");
     document.getElementById("btn-shop-next").textContent = t(lang, "shop.nextStageBtn");
+    const db=document.getElementById('btn-shop-double');db.querySelector('span').textContent=engine.stageDoubled?ex(lang,'claimed'):ex(lang,'double')+' · ◉ '+engine.stageCoinAward;db.disabled=engine.stageDoubled||!engine.stageCoinAward;
+    const gb=document.getElementById('btn-shop-gold');gb.querySelector('span').textContent=ex(lang,'extraGold')+' ('+(c.adSupplies?.gold||0)+'/2)';gb.disabled=(c.adSupplies?.gold||0)>=2;
 
     const upgWrap = document.getElementById("shop-upgrades-list");
     upgWrap.innerHTML = "";
@@ -431,14 +521,11 @@ export class GameUI {
         </button>
       `;
       this._drawSpriteBox(row.querySelector("canvas"), u.icon, 1);
-      row.querySelector("button").addEventListener("click", () => {
-        if (c.gold < cost || lv >= u.maxLevel) return;
-        c.gold -= cost;
-        c.upgrades[u.id] = lv + 1;
-        this.audio.playSfx("powerup");
-        this._renderShopModal(engine);
-        this.syncHud(engine);
-      });
+      const buy=row.querySelector("button");
+      const actions=document.createElement("div");actions.className="shop-action-col";
+      row.append(actions);actions.append(buy);
+      buy.addEventListener("click",()=>{if(engine.buyShopUpgrade(u.id,false)){this.audio.playSfx("powerup");this._renderShopModal(engine);this.syncHud(engine)}else this.message(ex(lang,'notEnough'))});
+      if(!isMax){const ad=document.createElement('button');ad.type='button';ad.className='btn-reward';ad.textContent=this.adLabel()+' '+(c.adUpgrades?.[u.id]||0)+'/3';ad.onclick=async()=>{if(await this.checkReward(()=>engine.rewardShopUpgrade(u.id))){this._renderShopModal(engine);this.syncHud(engine)}};actions.append(ad);}
       upgWrap.appendChild(row);
     }
 
@@ -464,8 +551,9 @@ export class GameUI {
       row.querySelector("button").addEventListener("click", () => {
         if (c.gold < cost) return;
         c.gold -= cost;
-        c.ammo[wId] = (c.ammo[wId] || 0) + w.ammoPack;
+        c.ammo[wId]=Math.min(999,(c.ammo[wId]||0)+w.ammoPack);
         c.activeWeapon = wId;
+        engine.checkpoint("shop");
         this.audio.playSfx("powerup");
         this._renderShopModal(engine);
         this.syncHud(engine);
@@ -479,7 +567,7 @@ export class GameUI {
       const alreadyOwned =
         (sup.id === "skiff" && c.carryOverSkiff) ||
         (sup.id === "spinachCan" && c.carryOverSpinach >= 100) ||
-        (sup.id === "wantedScroll" && c.wantedActive);
+        (sup.id === "wantedScroll" && c.wantedActive)||(sup.id==="extraLife"&&c.lives>=20);
       const canBuy = !alreadyOwned && c.gold >= sup.cost;
 
       const row = document.createElement("div");
@@ -501,7 +589,8 @@ export class GameUI {
         if (sup.id === "skiff") c.carryOverSkiff = true;
         if (sup.id === "spinachCan") c.carryOverSpinach = 100;
         if (sup.id === "wantedScroll") c.wantedActive = true;
-        if (sup.id === "extraLife") c.lives += 1;
+        if (sup.id === "extraLife") c.lives=Math.min(20,c.lives+1);
+        engine.checkpoint("shop");
         this.audio.playSfx("powerup");
         this._renderShopModal(engine);
         this.syncHud(engine);
@@ -511,6 +600,7 @@ export class GameUI {
   }
 
   openStory() {
+    if(this.engine.ads.busy)return;this.pauseForModal();
     const lang = this.engine.lang;
     document.getElementById("story-heading").textContent = t(lang, "story.heading");
     document.getElementById("btn-story-close").textContent = t(lang, "story.closeBtn");
@@ -535,6 +625,7 @@ export class GameUI {
   }
 
   openGuide() {
+    if(this.engine.ads.busy)return;this.pauseForModal();
     const lang = this.engine.lang;
     document.getElementById("guide-title").textContent = t(lang, "guide.title");
     document.getElementById("guide-tips-title").textContent = t(lang, "guide.tipsTitle");
@@ -560,6 +651,7 @@ export class GameUI {
   }
 
   openScores() {
+    if(this.engine.ads.busy)return;this.pauseForModal();
     const lang = this.engine.lang;
     document.getElementById("scores-title").textContent = t(lang, "scores.title");
     document.getElementById("btn-scores-close").textContent = t(lang, "scores.closeBtn");
@@ -580,7 +672,7 @@ export class GameUI {
                 <td>${idx + 1}</td>
                 <td>${r.name} ${r.won ? "👑" : ""}</td>
                 <td>${r.score}</td>
-                <td>${r.stage}/6</td>
+                <td>${r.stage}</td>
                 <td>${r.diff}</td>
               </tr>`
               )
@@ -593,6 +685,7 @@ export class GameUI {
   }
 
   openAtlas() {
+    if(this.engine.ads.busy)return;this.pauseForModal();
     const lang = this.engine.lang;
     document.getElementById("atlas-title").textContent = t(lang, "atlas.title");
     document.getElementById("atlas-subtitle").textContent = t(lang, "atlas.subtitle");
@@ -733,7 +826,7 @@ export class GameUI {
 
     const hash = JSON.stringify([
       lang,
-      engine.audio.muted,
+      engine.audio.mode,
       c.stage,
       Math.round(c.score),
       engine.getBestScore(),
@@ -745,14 +838,15 @@ export class GameUI {
       c.wantedActive,
       c.upgrades,
       c.unlockedSkills,
-      p ? [p.hp, p.maxHp, p.skiffHp, Math.round(p.spinach), p.stageBoots, p.stageSpyglass, Math.round(engine.cameraY)] : null,
+      p ? [p.hp, p.maxHp, p.skiffHp, Math.round(p.spinach), p.stageBoots, p.stageSpyglass, Math.round(engine.cameraY/12)] : null,
       p ? [Math.ceil(p.skillCooldowns.dash), Math.ceil(p.skillCooldowns.smoke), Math.ceil(p.skillCooldowns.broadside)] : null,
     ]);
     if (hash === this._lastHudHash) return;
     this._lastHudHash = hash;
 
-    document.getElementById("btn-mute").textContent = engine.audio.muted ? "♪ OFF" : "♪ ON";
-    this.el.stage.textContent = `${c.stage} / 6`;
+    const mute=document.getElementById("btn-mute"),mode=engine.audio.mode||0;
+    mute.textContent=['🔊','♪̸','🔇'][mode];mute.title=ex(lang,['soundAll','soundFx','soundOff'][mode]);mute.setAttribute('aria-label',mute.title);
+    this.el.stage.textContent=String(c.stage);
     this.el.score.textContent = Math.round(c.score).toLocaleString();
     this.el.highScore.textContent = engine.getBestScore().toLocaleString();
     this.el.gold.textContent = `${c.gold} G`;
@@ -761,13 +855,14 @@ export class GameUI {
     this.el.wantedBadge.classList.toggle("hidden", !c.wantedActive);
 
     // Hearts
-    const hp = p ? p.hp : 3 + (c.upgrades.maxHp || 0);
-    const maxHp = p ? p.maxHp : 3 + (c.upgrades.maxHp || 0);
+    const hp=p?p.hp:3+(c.upgrades.maxHp||0)+(c.permanent?.maxHp||0);
+    const maxHp=p?p.maxHp:3+(c.upgrades.maxHp||0)+(c.permanent?.maxHp||0);
     let heartsHtml = "";
     for (let i = 0; i < maxHp; i++) {
       heartsHtml += `<span class="${i < hp ? "heart-full" : "heart-empty"}">♥</span>`;
     }
-    this.el.hearts.innerHTML = heartsHtml;
+    this.el.hearts.innerHTML=heartsHtml;
+    document.getElementById("mobile-health").textContent="♥ "+Math.ceil(hp)+"/"+maxHp+" ×"+c.lives;
 
     // Skiff Armor
     const skiffHp = p ? p.skiffHp : (c.carryOverSkiff ? 3 : 0);
@@ -780,6 +875,7 @@ export class GameUI {
     const spinVal = p ? (p.spinachTimer > 0 ? 100 : Math.round(p.spinach)) : Math.round(c.carryOverSpinach || 0);
     this.el.spinachPct.textContent = p?.spinachTimer > 0 ? `${p.spinachTimer.toFixed(1)}s` : `${spinVal}%`;
     this.el.spinachBar.style.width = `${spinVal}%`;
+    document.getElementById("mobile-spinach").textContent="🥬 "+spinVal+"%";
     this.el.spinachBar.classList.toggle("full", spinVal >= 100);
 
     // Pips (Speed, FireRate, Range)
@@ -792,8 +888,22 @@ export class GameUI {
     const prog = Math.max(0, Math.min(100, Math.round((1 - engine.cameraY / totalLen) * 100)));
     this.el.voyagePct.textContent = `${prog}%`;
     this.el.voyageBar.style.width = `${prog}%`;
+    document.getElementById("mobile-voyage").textContent="⚓ "+prog+"%";
+    const w=WEAPONS[c.activeWeapon],weaponLabel=document.getElementById("mobile-weapon");
+    weaponLabel.textContent="◆"+w.slot+" "+(w.infinite?"∞":(c.ammo[w.id]||0));weaponLabel.title=t(lang,`weapons.${w.id}.name`);
+    const keyMap={Space:'spinach',ShiftLeft:'dash',KeyF:'smoke',KeyG:'broadside'};
+    for(const [code,k] of Object.entries(keyMap)){
+      const btn=document.querySelector(`#touch-bar [data-key="${code}"]`);if(!btn)continue;
+      const unlocked=c.unlockedSkills[k],cd=p?.skillCooldowns?.[k]||0;
+      const ready=unlocked&&p&&(k==='spinach'?p.spinach>=100&&p.spinachTimer<=0:cd<=0);
+      btn.disabled=!unlocked;btn.classList.toggle('skill-ready',Boolean(ready));
+      btn.title=t(lang,`skills.${k}.name`)+(cd>0?' '+Math.ceil(cd)+'s':'');btn.setAttribute('aria-label',btn.title);
+    }
 
-    // Weapons list
+    // Rebuild the controls only when their own state changes; camera movement alone does not churn DOM.
+    const weaponHash=JSON.stringify([lang,c.activeWeapon,c.ammo]);
+    if(weaponHash!==this._lastWeaponHash){
+    this._lastWeaponHash=weaponHash;
     this.el.weaponList.innerHTML = "";
     for (const wId of WEAPON_ORDER) {
       const w = WEAPONS[wId];
@@ -810,8 +920,11 @@ export class GameUI {
       btn.addEventListener("click", () => engine.selectWeapon(wId));
       this.el.weaponList.appendChild(btn);
     }
+    }
 
     // Skills list
+    const skillHash=JSON.stringify([lang,c.unlockedSkills,p?[Math.ceil(p.skillCooldowns.dash),Math.ceil(p.skillCooldowns.smoke),Math.ceil(p.skillCooldowns.broadside)]:null]);
+    if(skillHash!==this._lastSkillHash){this._lastSkillHash=skillHash;
     const skillIds = ["spinach", "dash", "smoke", "ricochet", "broadside", "overload"];
     this.el.skillList.innerHTML = "";
     for (const sid of skillIds) {
@@ -830,6 +943,7 @@ export class GameUI {
         <span class="skill-status">${statusTxt}</span>
       `;
       this.el.skillList.appendChild(item);
+    }
     }
   }
 

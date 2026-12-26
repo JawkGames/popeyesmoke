@@ -36,11 +36,12 @@ export function createInitialCampaignState(diffId = "normal") {
     },
     carryOverSkiff: false,
     carryOverSpinach: 35,
+    adUpgrades:{},adSupplies:{},
   };
 }
 
 export function createPlayer(campaign, stageStartY) {
-  const maxHp = 3 + (campaign.upgrades.maxHp || 0);
+  const maxHp = 3 + (campaign.upgrades.maxHp || 0) + (campaign.permanent?.maxHp || 0);
   return {
     x: 240,
     y: stageStartY - 110,
@@ -80,13 +81,13 @@ export function computePlayerStats(player, campaign) {
   const rangeLv = (campaign.upgrades.range || 0) + (player.stageSpyglass || 0);
   const magnetLv = campaign.upgrades.magnet || 0;
 
-  let moveSpeed = 152 + Math.min(8, speedLv) * 16;
+  let moveSpeed = 152 + Math.min(8, speedLv) * 16 + (campaign.permanent?.speed || 0)*7;
   if (player.skiffHp > 0) moveSpeed += 38;
   if (player.spinachTimer > 0) moveSpeed += 42;
 
   const fireRateMult = 1 + fireLv * 0.11 + (player.spinachTimer > 0 ? 0.55 : 0);
   const rangeMult = 1 + Math.min(8, rangeLv) * 0.13 + (player.spinachTimer > 0 ? 0.25 : 0);
-  const magnetRadius = 32 + magnetLv * 38;
+  const magnetRadius = 32 + magnetLv * 38 + (campaign.permanent?.magnet || 0)*18;
 
   return { moveSpeed, fireRateMult, rangeMult, magnetRadius };
 }

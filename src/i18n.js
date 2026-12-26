@@ -34,7 +34,7 @@ export const I18N = {
     },
     title: {
       tagline: "Altın kumlar, turkuaz dalgalar ve üç yönlü denizci ateşi!",
-      desc: "Amiral Brutus, Tatlı Liman'ı bastı ve Safinaz ile Altın Ispanak Sandığı'nı kaçırdı. Çifte tabancanı kuşan, fıçıları parçala, S.S. Ispanak şalupasına atla ve 6 denizci bölümü aş!",
+      desc: "Amiral Brutus, Tatlı Liman'ı bastı ve Safinaz ile Altın Ispanak Sandığı'nı kaçırdı. Çifte tabancanı kuşan, fıçıları parçala, S.S. Ispanak şalupasına atla ve ilk altı kıyıyı kurtar; ardından sınırsız yeni seferlere çık!",
       difficultyLabel: "Zorluk Seçimi",
       diffNormal: "Tayfa (Normal)",
       diffHard: "Kaptan (Zor)",
@@ -284,7 +284,7 @@ export const I18N = {
     },
     title: {
       tagline: "Golden beaches, turquoise surf, and classic 3-lane arcade firepower!",
-      desc: "Admiral Brutus raided Sweet Haven and kidnapped Olive Oyl along with the Golden Spinach Chest. Strap on your twin flintlocks, smash beach barrels, board the S.S. Spinach skiff, and conquer all 6 coastal stages!",
+      desc: "Admiral Brutus raided Sweet Haven and kidnapped Olive Oyl along with the Golden Spinach Chest. Strap on your twin flintlocks, smash beach barrels, board the S.S. Spinach skiff, and rescue the first six shores before sailing into endless voyages!",
       difficultyLabel: "Select Difficulty",
       diffNormal: "Sailor (Normal)",
       diffHard: "Captain (Hard)",

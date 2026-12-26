@@ -1,0 +1,7 @@
+{
+  "appId": "com.jawk.popeyesmoke",
+  "appName": "Popeye Smoke",
+  "webDir": "dist",
+  "android": {"backgroundColor": "#123d5c"},
+  "plugins": {"SystemBars": {"hidden": true, "insetsHandling": "disable"}}
+}

@@ -1,3 +1,13 @@
+export const VERSION="1.1.0";
+// Verified existing Popeye Smoke Android AdMob application and units.
+// iOS has no configured app/unit: the adapter deliberately declines native ads on iOS.
+export const AD_CONFIG={
+  appId:"ca-app-pub-7983529419004158~6235646250",
+  interstitialId:"ca-app-pub-7983529419004158/3090287367",
+  rewardedId:"ca-app-pub-7983529419004158/2296401242",
+  rewardedInterstitialId:"ca-app-pub-7983529419004158/8693967830",
+  maxAdContentRating:"Teen",isTestMode:false,interstitialCooldown:95,afterRewardQuiet:60
+};
 export const CANVAS_WIDTH = 480;
 export const CANVAS_HEIGHT = 640;
 

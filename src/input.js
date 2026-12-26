@@ -46,13 +46,7 @@ export class InputController {
       this.keys.delete(e.code);
     });
 
-    window.addEventListener("blur", () => {
-      this.keys.clear();
-      this.mouseFire.down = false;
-      this.virtualFire.left = false;
-      this.virtualFire.up = false;
-      this.virtualFire.right = false;
-    });
+    window.addEventListener("blur", () => this.clear());
 
     if (this.canvas) {
       const updatePointer = (clientX, clientY) => {
@@ -77,6 +71,8 @@ export class InputController {
       this.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
     }
   }
+
+  clear(){this.keys.clear();this.justPressed.clear();this.virtualMove={x:0,y:0};this.virtualFire={left:false,up:false,right:false};this.mouseFire.down=false;this.mouseFire.rightJustDown=false;}
 
   setVirtualMove(x, y) {
     this.virtualMove.x = x;

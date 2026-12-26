@@ -2,16 +2,19 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>POPEYE.SMOKE — Korsan Kıyısı | Denizci Arcade Oyunu</title>
-  <meta name="description" content="Popeye karakterleri, tek sayfa çoklu sprite karakter atlası, 6 denizci bölümü ve Gun.Smoke esintili üç yönlü atış mekaniği ile tam arcade macera!" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>POPEYE SMOKE — Korsan Kıyısı</title>
+  <meta name="description" content="Popeye karakterleri, tek sayfa çoklu sprite karakter atlası, sınırsız denizci bölümü ve Gun.Smoke esintili üç yönlü atış mekaniği ile tam arcade macera!" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><circle cx='32' cy='32' r='30' fill='%23123142' stroke='%23d2a24c' stroke-width='4'/><text x='32' y='44' font-size='36' text-anchor='middle' fill='%23f0cb78'>⚓</text></svg>" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Cinzel:wght@600;700;800&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles/main.css" />
 </head>
 <body>
+  <section id="loading" aria-label="Loading POPEYE SMOKE">
+    <div class="load-inner">
+      <div class="load-art"><img src="assets/ui/suit0.webp" alt=""><img src="assets/ui/suit0.webp" alt="" id="load-color"></div>
+      <strong>POPEYE SMOKE</strong><div class="load-meter"><i id="load-progress"></i></div>
+    </div>
+  </section>
   <div id="app-shell">
     <!-- Top Maritime Brass Header -->
     <header class="topbar">
@@ -26,7 +29,7 @@
       <div class="topbar-stats">
         <div class="stat-pill">
           <span class="stat-label" id="lbl-stage">Bölüm</span>
-          <strong id="hud-stage">1 / 6</strong>
+          <strong id="hud-stage">1</strong>
         </div>
         <div class="stat-pill">
           <span class="stat-label" id="lbl-score">Skor</span>
@@ -46,6 +49,7 @@
         <button id="btn-atlas-top" class="btn-brass btn-sm" type="button">Karakter Atlası</button>
         <button id="btn-lang" class="btn-brass btn-sm" type="button">TR / EN</button>
         <button id="btn-mute" class="btn-brass btn-sm" type="button" title="Mute / Unmute">♪ ON</button>
+        <button id="btn-fullscreen" class="btn-brass btn-sm" type="button" aria-label="Fullscreen">⛶</button>
         <button id="btn-pause" class="btn-brass btn-sm" type="button" title="Pause">II</button>
       </div>
     </header>
@@ -118,6 +122,12 @@
 
       <!-- Center: 480x640 Crisp Coastal Canvas + Overlays -->
       <section class="viewport-frame">
+        <div class="mobile-hud" aria-live="off">
+          <strong id="mobile-health">♥♥♥</strong>
+          <span id="mobile-spinach">🥬 35%</span>
+          <span id="mobile-voyage">⚓ 0%</span>
+          <span id="mobile-weapon">1</span>
+        </div>
         <div class="canvas-bezel">
           <canvas id="game-canvas" width="480" height="640" class="pixel-canvas"></canvas>
 
@@ -133,8 +143,11 @@
           <div id="modal-title" class="overlay-backdrop">
             <div class="parchment-card title-card">
               <div class="wax-seal">⚓</div>
-              <canvas id="title-hero-preview" width="80" height="80" class="pixel-canvas title-sprite"></canvas>
-              <h2 class="parchment-heading">POPEYE.SMOKE</h2>
+              <div class="title-hero">
+                <img id="title-outfit" src="assets/ui/suit0.webp" alt="Popeye">
+                <canvas id="title-hero-preview" width="80" height="80" class="pixel-canvas title-sprite"></canvas>
+              </div>
+              <h2 class="parchment-heading title-heading">POPEYE SMOKE</h2>
               <p class="parchment-tagline" id="title-tagline"></p>
               <p class="parchment-desc" id="title-desc"></p>
 
@@ -148,7 +161,14 @@
               </div>
 
               <div class="modal-btn-stack">
+                <button id="btn-continue-campaign" type="button" class="btn-primary-crimson hidden"></button>
                 <button id="btn-start-game" class="btn-primary-crimson" type="button"></button>
+                <div class="title-economy">
+                  <button id="btn-open-wardrobe" class="btn-parchment" type="button"></button>
+                  <button id="btn-open-perks" class="btn-parchment" type="button"></button>
+                  <button id="btn-open-daily" class="btn-parchment" type="button"></button>
+                </div>
+                <div id="title-wallet" class="profile-wallet"></div>
                 <div class="modal-btn-grid">
                   <button id="btn-open-story" class="btn-parchment" type="button"></button>
                   <button id="btn-open-atlas" class="btn-parchment" type="button"></button>
@@ -200,6 +220,7 @@
               <h2 class="parchment-heading" id="pause-title"></h2>
               <div class="modal-btn-stack">
                 <button id="btn-resume" class="btn-primary-crimson" type="button"></button>
+                <button id="btn-pause-spinach" class="btn-reward" type="button"><img src="assets/ui/spinach.webp" alt=""><span></span></button>
                 <button id="btn-pause-atlas" class="btn-parchment" type="button"></button>
                 <button id="btn-pause-restart" class="btn-parchment" type="button"></button>
                 <button id="btn-pause-quit" class="btn-parchment" type="button"></button>
@@ -214,6 +235,7 @@
               <p class="parchment-desc" id="gameover-sub"></p>
               <div class="result-summary" id="gameover-summary"></div>
               <div class="modal-btn-stack">
+                <button id="btn-reward-revive" class="btn-reward" type="button"><img src="assets/ui/revive.webp" alt=""><span></span></button>
                 <button id="btn-retry-stage" class="btn-primary-crimson" type="button"></button>
                 <button id="btn-restart-all" class="btn-parchment" type="button"></button>
                 <button id="btn-gameover-menu" class="btn-parchment" type="button"></button>
@@ -233,7 +255,9 @@
               <div class="ngplus-banner hidden" id="victory-ngplus"></div>
               <div class="result-summary" id="victory-summary"></div>
               <div class="modal-btn-stack">
-                <button id="btn-victory-again" class="btn-primary-crimson" type="button"></button>
+                <button id="btn-victory-continue" class="btn-primary-crimson" type="button"></button>
+                <button id="btn-victory-double" class="btn-reward" type="button"><img src="assets/ui/chest.webp" alt=""><span></span></button>
+                <button id="btn-victory-again" class="btn-parchment" type="button"></button>
                 <button id="btn-victory-menu" class="btn-parchment" type="button"></button>
               </div>
             </div>
@@ -252,11 +276,13 @@
           </div>
           <div class="touch-actions">
             <div class="touch-fire-row">
-              <button type="button" class="touch-btn touch-fire" data-fire="left">↖ J</button>
-              <button type="button" class="touch-btn touch-fire" data-fire="up">↑ K</button>
-              <button type="button" class="touch-btn touch-fire" data-fire="right">↗ L</button>
+              <button type="button" class="touch-btn touch-fire" data-fire="left" aria-label="Fire left">↖</button>
+              <button type="button" class="touch-btn touch-fire" data-fire="up" aria-label="Fire up">↑</button>
+              <button type="button" class="touch-btn touch-fire" data-fire="right" aria-label="Fire right">↗</button>
             </div>
             <div class="touch-skill-row">
+              <button type="button" class="touch-btn" data-key="KeyQ" aria-label="Previous weapon">◀</button>
+              <button type="button" class="touch-btn" data-key="KeyE" aria-label="Next weapon">▶</button>
               <button type="button" class="touch-btn touch-spinach" data-key="Space">🥬</button>
               <button type="button" class="touch-btn" data-key="ShiftLeft">⚓</button>
               <button type="button" class="touch-btn" data-key="KeyF">💨</button>
@@ -323,6 +349,10 @@
           </div>
         </div>
 
+        <div class="shop-rewards">
+          <button id="btn-shop-double" class="btn-reward" type="button"><img src="assets/ui/chest.webp" alt=""><span></span></button>
+          <button id="btn-shop-gold" class="btn-reward" type="button"><span></span></button>
+        </div>
         <div class="shop-columns">
           <div class="shop-col">
             <h3 id="shop-upgrades-tab"></h3>
@@ -400,6 +430,29 @@
       </div>
     </div>
 
+    <div id="modal-language" class="full-modal hidden">
+      <div class="parchment-card compact-wide-card">
+        <div class="modal-head-row"><h2 id="language-title" class="parchment-heading"></h2><button type="button" class="btn-close-x" data-close="modal-language">✕</button></div>
+        <div class="language-grid">
+          <button class="btn-parchment" type="button" data-lang="tr">🇹🇷 Türkçe</button>
+          <button class="btn-parchment" type="button" data-lang="en">🇬🇧 English</button>
+        </div>
+        <button type="button" id="btn-privacy" class="btn-parchment hidden">🔒 Privacy</button>
+      </div>
+    </div>
+    <div id="modal-profile" class="full-modal hidden">
+      <div class="parchment-card wide-card">
+        <div class="modal-head-row"><h2 id="profile-title" class="parchment-heading"></h2><button type="button" class="btn-close-x" data-close="modal-profile">✕</button></div>
+        <div id="profile-wallet" class="profile-wallet"></div>
+        <div class="profile-tabs">
+          <button type="button" class="btn-parchment" data-profile="wardrobe"></button>
+          <button type="button" class="btn-parchment" data-profile="perks"></button>
+          <button type="button" class="btn-parchment" data-profile="daily"></button>
+        </div>
+        <div id="profile-content"></div>
+        <p id="profile-error" role="status"></p>
+      </div>
+    </div>
     <div id="modal-scores" class="full-modal hidden">
       <div class="parchment-card compact-wide-card">
         <div class="modal-head-row">
@@ -414,6 +467,7 @@
     </div>
   </div>
 
+  <div id="reward-toast" role="status" aria-live="polite" class="hidden"></div>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>
