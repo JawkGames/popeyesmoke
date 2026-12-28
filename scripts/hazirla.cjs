@@ -213,6 +213,9 @@ public class MainActivity extends BridgeActivity {
     '$1minifyEnabled true\n            shrinkResources true',
   );
   g = g.replaceAll('proguard-android.txt', 'proguard-android-optimize.txt');
+  // Play Console: yerel kod hata ayıklama sembolleri AAB'ye eklenir (eksik sembol uyarısı çıkmaz)
+  if (!g.includes('debugSymbolLevel'))
+    g = g.replace(/defaultConfig\s*\{/, "$&\n        ndk { debugSymbolLevel 'FULL' }");
   fs.writeFileSync(gradle, g);
   const pro = path.join(app, 'proguard-rules.pro');
   const pr = fs.existsSync(pro) ? fs.readFileSync(pro, 'utf8') : '';
